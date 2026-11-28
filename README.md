@@ -66,6 +66,10 @@ bun run dev:web
 
 Open http://localhost:8788, sign up, and add a book.
 
+### In a Docker sandbox
+
+`sbx env run` creates the `bookrecs` sandbox from `sbxenv.yaml` on first use and attaches Claude. The agent works on its own clone of the last commit (Node, Bun, dependencies and the Lefthook hook installed by `scripts/sandbox-setup.sh`) and pushes to GitHub as you; `git fetch sandbox-bookrecs` pulls in commits it hasn't pushed. Wrangler and Vite are published on the Mac at http://localhost:8789 and http://localhost:5174. `sbx env rm` deletes the sandbox.
+
 ## Production
 
 The app deploys automatically via GitHub Actions when you push to `main`:

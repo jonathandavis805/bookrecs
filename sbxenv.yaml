@@ -1,0 +1,30 @@
+# Docker Sandbox for this repo. `sbx env run` creates it on first use and attaches Claude.
+schemaVersion: "1"
+name: bookrecs
+agent: claude
+
+workspace:
+  path: .
+  clone: true
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+secrets:
+  github:
+    command: gh auth token --user jonathandavis805
+
+# Host ports differ from the sandbox's so this can run alongside the other projects.
+ports:
+  - sandbox: 8788
+    host: 8789
+  - sandbox: 5173
+    host: 5174
+
+lifecycle:
+  postCreate:
+    - name: allow-network
+      command: sbx policy allow network --sandbox bookrecs openlibrary.org,covers.openlibrary.org,www.wikidata.org,workers.cloudflare.com
+    - name: setup
+      command: sh -c 'sbx exec -i -e GIT_NAME="$(git config user.name)" -e GIT_EMAIL="$(git config user.email)" bookrecs bash -s < scripts/sandbox-setup.sh'
+      timeout: 10m
