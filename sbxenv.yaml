@@ -13,9 +13,6 @@ env:
 secrets:
   github:
     command: gh auth token --user jonathandavis805
-  # Personal Claude subscription token from `claude setup-token`; see README.
-  anthropic:
-    command: security find-generic-password -s claude-sandbox-token -w
 
 # Shares this repo's personal Claude memory with the host.
 additionalWorkspaces:
