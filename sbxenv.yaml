@@ -13,6 +13,14 @@ env:
 secrets:
   github:
     command: gh auth token --user jonathandavis805
+  # Personal Claude subscription token from `claude setup-token`; see README.
+  anthropic:
+    command: security find-generic-password -s claude-sandbox-token -w
+
+# Shares this repo's personal Claude memory with the host.
+additionalWorkspaces:
+  - path: /Users/jonathandavis/.claude-personal/projects/-Users-jonathandavis-repos-bookrecs/memory
+    target: /home/agent/.claude/projects/-Users-jonathandavis-repos-bookrecs/memory
 
 # Host ports differ from the sandbox's so this can run alongside the other projects.
 ports:
@@ -28,3 +36,6 @@ lifecycle:
     - name: setup
       command: sh -c 'sbx exec -i -e GIT_NAME="$(git config user.name)" -e GIT_EMAIL="$(git config user.email)" bookrecs bash -s < scripts/sandbox-setup.sh'
       timeout: 10m
+    - name: personal-claude-config
+      command: /Users/jonathandavis/.claude-personal/sandbox-sync.sh bookrecs
+      timeout: 5m

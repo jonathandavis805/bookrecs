@@ -70,6 +70,8 @@ Open http://localhost:8788, sign up, and add a book.
 
 `sbx env run` creates the `bookrecs` sandbox from `sbxenv.yaml` on first use and attaches Claude. The agent works on its own clone of the last commit (Node, Bun, dependencies and the Lefthook hook installed by `scripts/sandbox-setup.sh`) and pushes to GitHub as you; `git fetch sandbox-bookrecs` pulls in commits it hasn't pushed. Wrangler and Vite are published on the Mac at http://localhost:8789 and http://localhost:5174. `sbx env rm` deletes the sandbox.
 
+Claude runs on your personal subscription with the settings, `CLAUDE.md`, plugins and memory from `~/.claude-personal` (`~/.claude-personal/sandbox-sync.sh SANDBOX` copies them in; rerun it after changing them). Once per Mac, make the token it uses: run `CLAUDE_CONFIG_DIR=~/.claude-personal claude setup-token`, then `security add-generic-password -U -a "$USER" -s claude-sandbox-token -T /usr/bin/security -w` and paste the token.
+
 ## Production
 
 The app deploys automatically via GitHub Actions when you push to `main`:
