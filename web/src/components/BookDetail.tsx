@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { api, type Book, errorMessage, type MineStatus } from "../api";
+import { api, type Book, type Category, errorMessage, type MineStatus } from "../api";
 import { useData } from "../useData";
 import { Byline } from "./ui/Book";
-import { readingStatus, readStatus, StatusPicker } from "./ui/StatusPicker";
+import { StatusMenu } from "./ui/StatusMenu";
+import { readingStatus, readStatus } from "./ui/StatusPicker";
 
 interface FriendActivity {
   username: string;
@@ -16,6 +17,7 @@ interface MyActivity {
   read: { rank: number; review: string | null; listened: number; public: number } | null;
   wishlist: { rank: number; owned: number; public: number } | null;
   reading: { listening: number } | null;
+  category_ids: number[];
 }
 
 interface BookDetail extends Omit<Book, "mine"> {
@@ -25,6 +27,7 @@ interface BookDetail extends Omit<Book, "mine"> {
 
 export default function BookDetail({ bookId }: { bookId: number }) {
   const { data, error: loadError, update, reload } = useData<{ book: BookDetail }>(`/api/books/${bookId}`);
+  const categoryData = useData<{ categories: Category[] }>("/api/me/categories");
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   // A review typed but not saved.
@@ -61,6 +64,35 @@ export default function BookDetail({ bookId }: { bookId: number }) {
     }
   }
 
+  function setCategories(ids: number[]) {
+    update((d) => ({ book: { ...d.book, mine: { ...d.book.mine, category_ids: ids } } }));
+    api(`/api/me/books/${bookId}/categories`, { method: "POST", body: JSON.stringify({ category_ids: ids }) }).catch(
+      (e) => {
+        setActionError(errorMessage(e));
+        reload();
+      },
+    );
+  }
+
+  async function createCategory(name: string) {
+    const d = await api<{ category: Category; categories: Category[] }>("/api/me/categories", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+    categoryData.update(() => ({ categories: d.categories }));
+    setCategories([...(data?.book.mine.category_ids ?? []), d.category.id]);
+  }
+
+  async function removeFrom(list: "reading" | "wishlist" | "books") {
+    setActionError("");
+    try {
+      await api(`/api/me/${list}/${bookId}`, { method: "DELETE" });
+      await reload();
+    } catch (e) {
+      setActionError(errorMessage(e));
+    }
+  }
+
   if (!data) {
     return loadError ? <div className="error">{loadError}</div> : <div className="loading">Loading…</div>;
   }
@@ -74,6 +106,13 @@ export default function BookDetail({ bookId }: { bookId: number }) {
       : mine.wishlist
         ? "wish"
         : null;
+  // Removing takes the book off the list it's most recently on, so a reread keeps its read entry.
+  const primary = mine.reading
+    ? ({ list: "reading", label: "Remove from Reading" } as const)
+    : mine.wishlist
+      ? ({ list: "wishlist", label: "Remove from Wishlist" } as const)
+      : ({ list: "books", label: "Remove from Read" } as const);
+  const categories = categoryData.data?.categories ?? [];
   const saved = mine.read?.review ?? "";
   const review = draft ?? saved;
   const friends = new Map<string, FriendActivity[]>();
@@ -126,7 +165,25 @@ export default function BookDetail({ bookId }: { bookId: number }) {
             extra={book.manual ? "added by hand" : undefined}
           />
           <div className="my-lists">
-            <StatusPicker status={status} book={{ book_id: book.id }} onChange={() => reload()} />
+            <StatusMenu
+              title={book.title}
+              trigger="status"
+              status={status}
+              bookId={book.id}
+              categories={categories}
+              categoryIds={mine.category_ids}
+              onMoved={() => reload()}
+              onCategories={setCategories}
+              onCreateCategory={createCategory}
+              remove={{ label: primary.label, run: () => removeFrom(primary.list) }}
+            />
+            {categories
+              .filter((c) => mine.category_ids.includes(c.id))
+              .map((c) => (
+                <span key={c.id} className="tag">
+                  {c.name}
+                </span>
+              ))}
             {mine.read && <span className="muted">Ranked #{mine.read.rank}</span>}
             {mine.wishlist && (
               <span className="muted">

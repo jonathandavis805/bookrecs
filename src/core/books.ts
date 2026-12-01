@@ -164,6 +164,7 @@ interface MyActivity {
   read: { rank: number; review: string | null; listened: number; public: number } | null;
   wishlist: { rank: number; owned: number; public: number } | null;
   reading: { listening: number } | null;
+  category_ids: number[];
 }
 
 export interface BookDetail extends BookRow {
@@ -190,7 +191,7 @@ export async function getBookDetail(db: D1Database, viewerId: number, bookId: nu
     viewerId,
     bookId,
   );
-  const [read, wishlist, reading] = await Promise.all([
+  const [read, wishlist, reading, categories] = await Promise.all([
     queryOne<NonNullable<MyActivity["read"]>>(
       db,
       "SELECT rank, review, listened, public FROM reads WHERE user_id = ? AND book_id = ?",
@@ -209,8 +210,15 @@ export async function getBookDetail(db: D1Database, viewerId: number, bookId: nu
       viewerId,
       bookId,
     ),
+    queryAll<{ category_id: number }>(
+      db,
+      "SELECT category_id FROM category_books WHERE user_id = ? AND book_id = ?",
+      viewerId,
+      bookId,
+    ),
   ]);
-  return { ...book, friends, mine: { read, wishlist, reading } };
+  const category_ids = categories.map((c) => c.category_id);
+  return { ...book, friends, mine: { read, wishlist, reading, category_ids } };
 }
 
 export async function backfillSynopses(db: D1Database): Promise<{ updated: number; failed: number }> {
