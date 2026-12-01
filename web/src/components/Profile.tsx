@@ -12,13 +12,12 @@ import {
   type WishlistItem,
 } from "../api";
 import { useData } from "../useData";
-import { CategoryBar, CategoryPicker } from "./Categories";
+import { CategoryBar } from "./Categories";
 import { Byline, Cover } from "./ui/Book";
 import { IconBook, IconHeadphones, IconLock } from "./ui/icons";
-import { MoreButton } from "./ui/MoreButton";
 import { SortableList } from "./ui/SortableList";
+import { MenuSwitch, StatusMenu } from "./ui/StatusMenu";
 import { readingStatus, readStatus, StatusPicker } from "./ui/StatusPicker";
-import { Switch } from "./ui/Switch";
 import { Tabs } from "./ui/Tabs";
 
 interface Props {
@@ -47,8 +46,7 @@ export default function Profile({ username, me }: Props) {
   const [error, setError] = useState("");
   // Books moved between my lists since a friend's lists were loaded.
   const [moved, setMoved] = useState<Record<number, MineStatus>>({});
-  // The row whose controls are open, and reviews typed but not saved.
-  const [openRow, setOpenRow] = useState<string | null>(null);
+  // Reviews typed but not saved.
   const [drafts, setDrafts] = useState<Record<number, string>>({});
 
   const books = readData.data?.books ?? null;
@@ -124,6 +122,11 @@ export default function Profile({ username, me }: Props) {
   }
 
   const setCategories = (next: Category[]) => readData.update((d) => ({ ...d, categories: next }));
+  async function createCategoryFor(b: ListItem, name: string) {
+    const d = (await post("/api/me/categories", { name })) as { category: Category; categories: Category[] };
+    setCategories(d.categories);
+    setBookCategories(b.book_id, [...b.category_ids, d.category.id]);
+  }
   const categoryEdit = {
     create: async (name: string) => {
       const d = (await post("/api/me/categories", { name })) as { category: Category; categories: Category[] };
@@ -197,61 +200,50 @@ export default function Profile({ username, me }: Props) {
     );
   }
 
-  // The options button for one of my books and, when open, its controls.
+  // The options button for one of my books, opening the same panel as the book's page.
   function options(
     listName: ListName,
     b: ListItem,
     status: MineStatus,
     extra?: { switches?: ReactNode; review?: string | null },
   ) {
-    const row = `${listName}-${b.book_id}`;
-    const open = openRow === row;
     const draft = drafts[b.book_id] ?? extra?.review ?? "";
     return (
-      <>
-        <MoreButton title={b.title} open={open} onToggle={() => setOpenRow(open ? null : row)} />
-        {open && (
-          <div className="row-panel">
-            <div className="row-panel-line">
-              <StatusPicker status={status} book={{ book_id: b.book_id }} onChange={() => reloadMine()} />
-              {extra?.switches}
-              <button type="button" className="link danger" onClick={() => remove(listName, b.book_id)}>
-                Remove
-              </button>
-            </div>
-            <CategoryPicker
-              categories={categories}
-              ids={b.category_ids}
-              onChange={(ids) => setBookCategories(b.book_id, ids)}
+      <StatusMenu
+        title={b.title}
+        trigger="more"
+        status={status}
+        bookId={b.book_id}
+        categories={categories}
+        categoryIds={b.category_ids}
+        onMoved={() => reloadMine()}
+        onCategories={(ids) => setBookCategories(b.book_id, ids)}
+        onCreateCategory={(name) => createCategoryFor(b, name)}
+        remove={{ label: "Remove", run: () => remove(listName, b.book_id) }}
+      >
+        {extra?.switches}
+        {extra && "review" in extra && (
+          <div className="status-menu-review">
+            <textarea
+              className="review"
+              aria-label="Review"
+              value={draft}
+              placeholder="Write a review…"
+              onChange={(e) => setDrafts((d) => ({ ...d, [b.book_id]: e.target.value }))}
             />
-            {extra && "review" in extra && (
-              <>
-                <textarea
-                  className="review"
-                  aria-label="Review"
-                  value={draft}
-                  placeholder="Write a review…"
-                  onChange={(e) => setDrafts((d) => ({ ...d, [b.book_id]: e.target.value }))}
-                />
-                {draft !== (extra.review ?? "") && (
-                  <button type="button" className="btn-primary btn-sm" onClick={() => saveReview(b.book_id, draft)}>
-                    Save review
-                  </button>
-                )}
-              </>
+            {draft !== (extra.review ?? "") && (
+              <button type="button" className="btn-primary btn-sm" onClick={() => saveReview(b.book_id, draft)}>
+                Save review
+              </button>
             )}
           </div>
         )}
-      </>
+      </StatusMenu>
     );
   }
 
   const publicSwitch = (listName: "books" | "wishlist", b: Book | WishlistItem) => (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the switch is the control
-    <label className="toggle">
-      <Switch checked={!!b.public} onChange={(next) => setPublic(listName, b.book_id, next)} />
-      Public
-    </label>
+    <MenuSwitch label="Public" checked={!!b.public} onChange={(next) => setPublic(listName, b.book_id, next)} />
   );
 
   // My status on a friend's book.
@@ -345,7 +337,6 @@ export default function Profile({ username, me }: Props) {
           onSelect={(next) => {
             lastTab = next;
             setTab(next);
-            setOpenRow(null);
           }}
         />
 
@@ -418,11 +409,7 @@ export default function Profile({ username, me }: Props) {
                 {options("wishlist", b, "wish", {
                   switches: (
                     <>
-                      {/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is the control */}
-                      <label className="toggle">
-                        <Switch checked={!!b.owned} onChange={(next) => setOwned(b.book_id, next)} />
-                        Owned
-                      </label>
+                      <MenuSwitch label="Owned" checked={!!b.owned} onChange={(next) => setOwned(b.book_id, next)} />
                       {publicSwitch("wishlist", b)}
                     </>
                   ),

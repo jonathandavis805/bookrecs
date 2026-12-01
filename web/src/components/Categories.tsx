@@ -152,28 +152,3 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     </button>
   );
 }
-
-// Which categories a book is in.
-export function CategoryPicker({
-  categories,
-  ids,
-  onChange,
-}: {
-  categories: Category[];
-  ids: number[];
-  onChange: (ids: number[]) => void;
-}) {
-  if (categories.length === 0) return null;
-  return (
-    <div className="chip-picker">
-      {categories.map((c) => {
-        const on = ids.includes(c.id);
-        return (
-          <Chip key={c.id} on={on} onClick={() => onChange(on ? ids.filter((id) => id !== c.id) : [...ids, c.id])}>
-            {c.name}
-          </Chip>
-        );
-      })}
-    </div>
-  );
-}

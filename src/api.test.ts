@@ -166,7 +166,7 @@ describe("status", () => {
     const set = (status: string) => alice.post("/api/me/status", { book_id, status });
     const lists = async () => {
       const { mine } = (await alice.get(`/api/books/${book_id}`)).data.book;
-      return Object.keys(mine).filter((list) => mine[list]);
+      return ["read", "wishlist", "reading"].filter((list) => mine[list]);
     };
 
     for (const [status, list] of [
@@ -223,6 +223,14 @@ describe("categories", () => {
     }
     return { alice, ids, scifi };
   }
+
+  test("a book's page lists only the viewer's categories for it", async () => {
+    const { alice, ids, scifi } = await shelf();
+    expect((await alice.get(`/api/books/${ids.Dune}`)).data.book.mine.category_ids).toEqual([scifi]);
+    expect((await alice.get(`/api/books/${ids.Emma}`)).data.book.mine.category_ids).toEqual([]);
+    const bob = await signup("bob");
+    expect((await bob.get(`/api/books/${ids.Dune}`)).data.book.mine.category_ids).toEqual([]);
+  });
 
   test("reordering a category moves only its books, within the slots they held", async () => {
     const { alice, ids, scifi } = await shelf();
@@ -409,6 +417,7 @@ describe("friends", () => {
       read: { rank: 1, review: "Loved it", listened: 0, public: 1 },
       wishlist: null,
       reading: { listening: 0 },
+      category_ids: [],
     });
   });
 });

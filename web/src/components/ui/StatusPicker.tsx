@@ -30,6 +30,8 @@ const STATUSES: Record<
 
 export const statusLabel = (status: Exclude<MineStatus, null>) => STATUSES[status].label;
 
+export const statusInfo = (status: Exclude<MineStatus, null>) => STATUSES[status];
+
 export const readStatus = (listened: number): MineStatus => (listened ? "listened" : "read");
 
 export function readingStatus(listening: number, alsoRead: boolean): MineStatus {
@@ -38,7 +40,7 @@ export function readingStatus(listening: number, alsoRead: boolean): MineStatus 
 }
 
 // What picking an option other than the lit one does.
-function moveHint(option: Status, status: MineStatus): string {
+export function moveHint(option: Status, status: MineStatus): string {
   const { on, label, again } = status ? STATUSES[status] : {};
   if (option === "reading") return on === "read" ? "Read again" : "Start reading";
   if (option === "wish") return on === "read" || again ? "Already read" : on ? "Move to wishlist" : "Add to wishlist";
