@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, type Book, type Category, errorMessage, type MineStatus } from "../api";
 import { useData } from "../useData";
 import { Byline } from "./ui/Book";
+import { Finished } from "./ui/Finished";
 import { StatusMenu } from "./ui/StatusMenu";
-import { readingStatus, readStatus } from "./ui/StatusPicker";
+import { finishes, readingStatus, readStatus } from "./ui/StatusPicker";
 
 interface FriendActivity {
   username: string;
@@ -34,6 +35,8 @@ export default function BookDetail({ bookId }: { bookId: number }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [showAddCover, setShowAddCover] = useState(false);
   const [coverUrl, setCoverUrl] = useState("");
+  const [finished, setFinished] = useState(false);
+  const head = useRef<HTMLDivElement>(null);
 
   async function addCoverImage() {
     if (!coverUrl.trim()) return;
@@ -120,7 +123,7 @@ export default function BookDetail({ bookId }: { bookId: number }) {
 
   return (
     <div className="page">
-      <div className="book-head">
+      <div className="book-head" ref={head}>
         {book.cover_url ? (
           <img src={book.cover_url} alt={book.title} className="cover-lg" />
         ) : (
@@ -172,7 +175,10 @@ export default function BookDetail({ bookId }: { bookId: number }) {
               bookId={book.id}
               categories={categories}
               categoryIds={mine.category_ids}
-              onMoved={() => reload()}
+              onMoved={(next) => {
+                if (finishes(status, next)) setFinished(true);
+                reload();
+              }}
               onCategories={setCategories}
               onCreateCategory={createCategory}
               remove={{ label: primary.label, run: () => removeFrom(primary.list) }}
@@ -194,6 +200,18 @@ export default function BookDetail({ bookId }: { bookId: number }) {
           {actionError && <div className="error-text">{actionError}</div>}
         </div>
       </div>
+
+      {finished && (
+        <Finished
+          book={{ book_id: book.id, title: book.title, author: book.author, cover_url: book.cover_url }}
+          from={coverOf(head.current)}
+          land={async () => {
+            await reload();
+            return coverOf(head.current);
+          }}
+          onClose={() => setFinished(false)}
+        />
+      )}
 
       {mine.read && (
         <section>
@@ -250,6 +268,8 @@ export default function BookDetail({ bookId }: { bookId: number }) {
     </div>
   );
 }
+
+const coverOf = (head: HTMLElement | null) => head?.querySelector<HTMLElement>(".cover-lg") ?? null;
 
 function describe(entry: FriendActivity): string {
   if (entry.status === "read") return `Read, #${entry.rank}`;

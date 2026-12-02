@@ -34,6 +34,10 @@ export const statusInfo = (status: Exclude<MineStatus, null>) => STATUSES[status
 
 export const readStatus = (listened: number): MineStatus => (listened ? "listened" : "read");
 
+// Reaching Read from anywhere else, a reread included.
+export const finishes = (before: MineStatus, next: MineStatus) =>
+  !!next && STATUSES[next].on === "read" && (!before || STATUSES[before].on !== "read");
+
 export function readingStatus(listening: number, alsoRead: boolean): MineStatus {
   if (alsoRead) return listening ? "relistening" : "rereading";
   return listening ? "listening" : "reading";
