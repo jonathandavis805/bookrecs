@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   api,
   type Book,
@@ -11,13 +11,15 @@ import {
   type User,
   type WishlistItem,
 } from "../api";
+import { bump, collapse, fly, nextFrame } from "../motion";
 import { useData } from "../useData";
 import { CategoryBar } from "./Categories";
 import { Byline, Cover } from "./ui/Book";
+import { Finished } from "./ui/Finished";
 import { IconBook, IconHeadphones, IconLock } from "./ui/icons";
 import { SortableList } from "./ui/SortableList";
 import { MenuSwitch, StatusMenu } from "./ui/StatusMenu";
-import { readingStatus, readStatus, StatusPicker } from "./ui/StatusPicker";
+import { finishes, readingStatus, readStatus, StatusPicker, statusInfo } from "./ui/StatusPicker";
 import { Tabs } from "./ui/Tabs";
 
 interface Props {
@@ -48,6 +50,13 @@ export default function Profile({ username, me }: Props) {
   const [moved, setMoved] = useState<Record<number, MineStatus>>({});
   // Reviews typed but not saved.
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [finishing, setFinishing] = useState<{
+    book: ListItem;
+    from: HTMLElement | null;
+    leaving: HTMLElement | null;
+  } | null>(null);
+  const readingSection = useRef<HTMLElement>(null);
+  const listSection = useRef<HTMLElement>(null);
 
   const books = readData.data?.books ?? null;
   const wish = wishData.data?.books ?? null;
@@ -82,6 +91,65 @@ export default function Profile({ username, me }: Props) {
   }
 
   const remove = (list: ListName, bookId: number) => move(`${list}/${bookId}`, {}, "DELETE");
+
+  const rowIn = (section: HTMLElement | null, bookId: number) =>
+    section?.querySelector<HTMLElement>(`[data-book-id="${bookId}"]`) ?? null;
+  const rowOn = (list: ListName, bookId: number) =>
+    rowIn(list === "reading" ? readingSection.current : listSection.current, bookId);
+  const wishTab = () => listSection.current?.querySelector<HTMLElement>(".tabs button") ?? null;
+
+  function celebrate(b: ListItem, list: ListName) {
+    const row = rowOn(list, b.book_id);
+    // A reread finished from the Read list stays put.
+    setFinishing({ book: b, from: row?.querySelector(".cover") ?? null, leaving: list === "books" ? null : row });
+  }
+
+  async function finish(b: ReadingItem) {
+    setError("");
+    try {
+      await post("/api/me/status", { book_id: b.book_id, status: "read" });
+      celebrate(b, "reading");
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  // Another list's row tosses its cover at the Reading section or the Wishlist tab on the way there.
+  async function afterMove(list: ListName, b: ListItem, before: MineStatus, next: MineStatus) {
+    if (finishes(before, next)) return celebrate(b, list);
+    const was = before && statusInfo(before).on;
+    const now = next && statusInfo(next).on;
+    const row = rowOn(list, b.book_id);
+    const cover = row?.querySelector(".cover");
+    const target = now === "reading" ? readingSection.current?.lastElementChild : now === "wish" ? wishTab() : null;
+    if (row && cover && target && was !== now) {
+      const box = target.getBoundingClientRect();
+      // The tab rises as a Reading row above it folds away.
+      const rise = list === "reading" ? row.offsetHeight : 0;
+      const to =
+        now === "reading"
+          ? new DOMRect(box.left + 12, box.bottom - 40, 40, 58)
+          : new DOMRect(box.left + box.width / 2 - 10, box.top - rise, 20, 29);
+      await Promise.all([fly(cover, to, { lift: 90, spin: 12, fade: true }), list !== "books" && collapse(row, 120)]);
+    }
+    await reloadMine();
+    await nextFrame();
+    if (now === "reading") bump(rowIn(readingSection.current, b.book_id), "arrived");
+    else if (now === "wish") bump(wishTab(), "arrived-tab");
+  }
+
+  // Shows a finished book on the Read tab, unfiltered, and returns its cover there.
+  async function land(bookId: number) {
+    lastTab = "read";
+    setTab("read");
+    setCategory(null);
+    setFormat("all");
+    await reloadMine();
+    await nextFrame();
+    const row = rowIn(listSection.current, bookId);
+    row?.scrollIntoView({ block: "center" });
+    return row?.querySelector<HTMLElement>(".cover") ?? null;
+  }
 
   function setPublic(list: "books" | "wishlist", bookId: number, next: boolean) {
     const change = <T extends Book | WishlistItem>(b: T) => (b.book_id === bookId ? { ...b, public: next ? 1 : 0 } : b);
@@ -216,7 +284,7 @@ export default function Profile({ username, me }: Props) {
         bookId={b.book_id}
         categories={categories}
         categoryIds={b.category_ids}
-        onMoved={() => reloadMine()}
+        onMoved={(next) => afterMove(listName, b, status, next)}
         onCategories={(ids) => setBookCategories(b.book_id, ids)}
         onCreateCategory={(name) => createCategoryFor(b, name)}
         remove={{ label: "Remove", run: () => remove(listName, b.book_id) }}
@@ -276,22 +344,18 @@ export default function Profile({ username, me }: Props) {
       {error && <div className="error">{error}</div>}
 
       {(reading.length > 0 || nextUp || isSelf) && (
-        <section>
+        <section ref={readingSection}>
           <h3 className="section-title">Reading</h3>
           {reading.length === 0 && !nextUp && <p className="muted">Nothing right now.</p>}
           {(reading.length > 0 || nextUp) && (
             <ul className="book-list">
               {reading.map((b) => (
-                <li key={b.book_id} className="book-row">
+                <li key={b.book_id} className="book-row" data-book-id={b.book_id}>
                   <BookSummary book={b} />
                   {marks(b, { audio: b.listening })}
                   {isSelf ? (
                     <>
-                      <button
-                        type="button"
-                        className="btn-secondary btn-sm"
-                        onClick={() => move("status", { book_id: b.book_id, status: "read" })}
-                      >
+                      <button type="button" className="btn-secondary btn-sm" onClick={() => finish(b)}>
                         Finish
                       </button>
                       {options("reading", b, readingStatus(b.listening, alreadyRead(b)))}
@@ -327,7 +391,7 @@ export default function Profile({ username, me }: Props) {
         </section>
       )}
 
-      <section>
+      <section ref={listSection}>
         <Tabs
           tabs={[
             { id: "wish", label: "Wishlist", count: wish.length },
@@ -429,6 +493,19 @@ export default function Profile({ username, me }: Props) {
           </ul>
         )}
       </section>
+
+      {finishing && (
+        <Finished
+          book={finishing.book}
+          from={finishing.from}
+          leaving={finishing.leaving}
+          land={() => land(finishing.book.book_id)}
+          onClose={() => {
+            setFinishing(null);
+            bump(rowIn(listSection.current, finishing.book.book_id), "arrived");
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -101,7 +101,7 @@ export function SortableList<T>({
   return (
     <ul className="book-list">
       {items.map((item, i) => (
-        <li key={itemKey(item)} className="book-row">
+        <li key={itemKey(item)} className="book-row" data-book-id={itemKey(item)}>
           <button
             type="button"
             className="drag-handle"
