@@ -17,6 +17,8 @@ import { ConfirmDialog, Modal } from "./ui/Modal";
 import { RemoveButton } from "./ui/RemoveButton";
 import { StatusPicker } from "./ui/StatusPicker";
 
+const SUGGESTED_INVITES = 6;
+
 function goBackToClubs() {
   // Arrived from inside the app (the clubs list)? Go back so the browser
   // history stays sensible. Deep-linked directly? Just open the list.
@@ -792,7 +794,14 @@ function MembersPane({
       <ul className="plain-list">{[...accepted, ...pending].map(memberRow)}</ul>
       <div className="club-invite-box">
         <form className="search-bar" onSubmit={addByUsername}>
-          <input value={addQ} onChange={(e) => setAddQ(e.target.value)} placeholder="Invite by username or email…" />
+          <input
+            value={addQ}
+            onChange={(e) => setAddQ(e.target.value)}
+            placeholder="Invite by username or email…"
+            autoCapitalize="none"
+            autoCorrect="off"
+            enterKeyHint="send"
+          />
           {addQ.trim() && (
             <button type="submit" className="btn-secondary" disabled={addBusy}>
               Invite
@@ -801,11 +810,16 @@ function MembersPane({
         </form>
         {inviteCandidates.length > 0 && (
           <div className="chip-picker">
-            {inviteCandidates.map((f) => (
+            {inviteCandidates.slice(0, SUGGESTED_INVITES).map((f) => (
               <button key={f.user_id} type="button" className="chip" onClick={() => invite(f.username)}>
                 + {f.username}
               </button>
             ))}
+            {inviteCandidates.length > SUGGESTED_INVITES && (
+              <span className="muted">
+                and {inviteCandidates.length - SUGGESTED_INVITES} more — type a name to find them
+              </span>
+            )}
           </div>
         )}
         {note && <div className="muted">{note}</div>}

@@ -65,7 +65,13 @@ function SearchPane({ atLimit, onBookAdded }: Omit<PaneProps, "bookLimit">) {
   return (
     <section className="add-section">
       <div className="search-bar">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title or author…" autoFocus />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search by title or author…"
+          enterKeyHint="search"
+          autoFocus
+        />
         {searching && <span className="searching-indicator">Searching…</span>}
       </div>
 
@@ -175,7 +181,13 @@ function ManualPane({ atLimit, bookLimit, onBookAdded }: PaneProps) {
           </label>
           <label className="field grow">
             Cover URL (optional)
-            <input value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} placeholder="https://…/cover.jpg" />
+            <input
+              value={coverUrl}
+              onChange={(e) => setCoverUrl(e.target.value)}
+              type="url"
+              inputMode="url"
+              placeholder="https://…/cover.jpg"
+            />
           </label>
         </div>
         {target === "reading" ? (

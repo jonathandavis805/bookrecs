@@ -35,6 +35,7 @@ export default function BookDetail({ bookId }: { bookId: number }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [showAddCover, setShowAddCover] = useState(false);
   const [coverUrl, setCoverUrl] = useState("");
+  const [brokenCover, setBrokenCover] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
   const head = useRef<HTMLDivElement>(null);
 
@@ -124,8 +125,13 @@ export default function BookDetail({ bookId }: { bookId: number }) {
   return (
     <div className="page">
       <div className="book-head" ref={head}>
-        {book.cover_url ? (
-          <img src={book.cover_url} alt={book.title} className="cover-lg" />
+        {book.cover_url && brokenCover !== book.cover_url ? (
+          <img
+            src={book.cover_url}
+            alt={book.title}
+            className="cover-lg"
+            onError={() => setBrokenCover(book.cover_url)}
+          />
         ) : (
           <div className="cover-lg no-cover">
             {showAddCover ? (

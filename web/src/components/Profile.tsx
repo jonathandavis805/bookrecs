@@ -31,6 +31,9 @@ type Tab = "wish" | "read";
 type Format = "all" | "read" | "listened";
 type ListName = "books" | "wishlist" | "reading";
 
+// Category tags shown on a row before the rest collapse into a count.
+const MAX_TAGS = 2;
+
 // Kept for the next visit to a profile.
 let lastTab: Tab = "read";
 
@@ -243,16 +246,21 @@ export default function Profile({ username, me }: Props) {
 
   // What's worth knowing about a book at a glance; the usual (public, read) goes unsaid.
   function marks(b: ListItem, { audio, secret, owned }: { audio?: number; secret?: boolean; owned?: number } = {}) {
+    const tags = categories.filter((c) => b.category_ids.includes(c.id));
+    const hidden = tags.slice(MAX_TAGS);
     return (
       <div className="marks">
         {filtered && list.includes(b) && <span>#{list.indexOf(b) + 1} overall</span>}
-        {categories
-          .filter((c) => b.category_ids.includes(c.id))
-          .map((c) => (
-            <span key={c.id} className="tag">
-              {c.name}
-            </span>
-          ))}
+        {tags.slice(0, MAX_TAGS).map((c) => (
+          <span key={c.id} className="tag" title={c.name}>
+            {c.name}
+          </span>
+        ))}
+        {hidden.length > 0 && (
+          <span className="tag" title={hidden.map((c) => c.name).join(", ")}>
+            +{hidden.length}
+          </span>
+        )}
         {!!owned && <span>Owned</span>}
         {!!audio && (
           <span title="Audiobook">

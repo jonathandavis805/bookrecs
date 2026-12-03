@@ -125,6 +125,9 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
             value={addInput}
             onChange={(e) => setAddInput(e.target.value)}
             placeholder="Find people by name, email, or username…"
+            autoCapitalize="none"
+            autoCorrect="off"
+            enterKeyHint="send"
           />
           {addInput.trim() && (
             <button type="submit" className="btn-primary">

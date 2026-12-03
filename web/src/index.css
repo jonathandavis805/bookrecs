@@ -51,6 +51,25 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+/* Taps fire at once instead of waiting out a possible double-tap zoom. */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/* A long press on a control shouldn't select its label. */
+button,
+[role="button"] {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -92,7 +111,13 @@ button {
     color 0.15s ease;
 }
 
-button:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+button:active:not(:disabled) {
   background: var(--hover);
 }
 
@@ -106,7 +131,13 @@ button:disabled {
   color: var(--on-accent);
 }
 
-.btn-primary:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-dark);
+  }
+}
+
+.btn-primary:active:not(:disabled) {
   background: var(--accent-dark);
 }
 
@@ -115,7 +146,14 @@ button:disabled {
   border-color: var(--border);
 }
 
-.btn-secondary:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--bg);
+    border-color: var(--border-strong);
+  }
+}
+
+.btn-secondary:active:not(:disabled) {
   background: var(--bg);
   border-color: var(--border-strong);
 }
@@ -125,7 +163,13 @@ button:disabled {
   color: var(--on-accent);
 }
 
-.btn-danger:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .btn-danger:hover:not(:disabled) {
+    background: var(--danger-dark);
+  }
+}
+
+.btn-danger:active:not(:disabled) {
   background: var(--danger-dark);
 }
 
@@ -133,7 +177,13 @@ button.danger {
   color: var(--danger);
 }
 
-button.danger:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  button.danger:hover:not(:disabled) {
+    background: var(--danger-hover);
+  }
+}
+
+button.danger:active:not(:disabled) {
   background: var(--danger-hover);
 }
 
@@ -150,7 +200,15 @@ button.danger:hover:not(:disabled) {
   font-weight: 500;
 }
 
-.link:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .link:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.link:active:not(:disabled) {
   background: none;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -162,11 +220,24 @@ button.danger:hover:not(:disabled) {
   color: var(--muted);
 }
 
-.icon-btn:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn:hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+
+.icon-btn:active:not(:disabled) {
   color: var(--text);
 }
 
-.icon-btn.remove:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .icon-btn.remove:hover:not(:disabled) {
+    background: var(--danger-hover);
+    color: var(--danger);
+  }
+}
+
+.icon-btn.remove:active:not(:disabled) {
   background: var(--danger-hover);
   color: var(--danger);
 }
@@ -294,7 +365,13 @@ textarea:focus {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
-.switch:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .switch:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+
+.switch:active:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
@@ -311,8 +388,16 @@ textarea:focus {
     background-color 0.15s ease;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .switch.on,
+  .switch.on:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+}
+
 .switch.on,
-.switch.on:hover:not(:disabled) {
+.switch.on:active:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent);
 }
@@ -358,7 +443,13 @@ textarea:focus {
   font-size: var(--font-xs);
 }
 
-.segmented button:hover:not(.active, :disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .segmented button:hover:not(.active, :disabled) {
+    color: var(--text);
+  }
+}
+
+.segmented button:active:not(.active, :disabled) {
   color: var(--text);
 }
 
@@ -445,7 +536,14 @@ textarea:focus {
     transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.status-menu-trigger:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .status-menu-trigger:hover:not(:disabled) {
+    background: var(--card);
+    border-color: var(--border-strong);
+  }
+}
+
+.status-menu-trigger:active:not(:disabled) {
   background: var(--card);
   border-color: var(--border-strong);
 }
@@ -460,7 +558,13 @@ textarea:focus {
   color: var(--on-accent);
 }
 
-.status-menu-trigger.on:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .status-menu-trigger.on:hover:not(:disabled) {
+    background: var(--accent-dark);
+  }
+}
+
+.status-menu-trigger.on:active:not(:disabled) {
   background: var(--accent-dark);
 }
 
@@ -688,7 +792,9 @@ textarea:focus {
 }
 
 .chip {
+  max-width: 100%;
   padding: 4px 10px;
+  overflow-wrap: anywhere;
   border-radius: var(--radius-pill);
   background: var(--hover);
   color: var(--muted);
@@ -696,12 +802,26 @@ textarea:focus {
   font-weight: 500;
 }
 
-.chip:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+
+.chip:active:not(:disabled) {
   color: var(--text);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .chip.picked,
+  .chip.picked:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+
 .chip.picked,
-.chip.picked:hover:not(:disabled) {
+.chip.picked:active:not(:disabled) {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -723,7 +843,14 @@ textarea:focus {
   transition: none;
 }
 
-.tabs button:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .tabs button:hover:not(:disabled) {
+    background: none;
+    color: var(--text);
+  }
+}
+
+.tabs button:active:not(:disabled) {
   background: none;
   color: var(--text);
 }
@@ -833,7 +960,7 @@ textarea:focus {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  min-height: 100svh;
   color: var(--muted);
 }
 
@@ -863,7 +990,8 @@ textarea:focus {
 .app {
   max-width: 780px;
   margin: 0 auto;
-  padding: 0 20px 60px;
+  padding: 0 max(20px, env(safe-area-inset-right)) calc(60px + env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
 }
 
 .topbar {
@@ -894,7 +1022,13 @@ textarea:focus {
   white-space: nowrap;
 }
 
-.topbar nav button:hover:not(.active, :disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .topbar nav button:hover:not(.active, :disabled) {
+    color: var(--text);
+  }
+}
+
+.topbar nav button:active:not(.active, :disabled) {
   color: var(--text);
 }
 
@@ -1079,11 +1213,23 @@ section > section {
   opacity: 0.45;
 }
 
-.drag-handle:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .drag-handle:hover:not(:disabled) {
+    background: none;
+  }
+}
+
+.drag-handle:active:not(:disabled) {
   background: none;
 }
 
-.drag-handle:hover svg {
+@media (hover: hover) and (pointer: fine) {
+  .drag-handle:hover svg {
+    opacity: 1;
+  }
+}
+
+.drag-handle:active svg {
   opacity: 1;
 }
 
@@ -1163,6 +1309,14 @@ section > section {
   display: inline-flex;
 }
 
+.marks .tag {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .more {
   margin: -6px -6px -6px 0;
   padding: 10px;
@@ -1184,9 +1338,18 @@ section > section {
   text-decoration: none;
 }
 
-.book-title-link:hover,
-.user-link:hover,
-.club-member-name:hover {
+@media (hover: hover) and (pointer: fine) {
+  .book-title-link:hover,
+  .user-link:hover,
+  .club-member-name:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+}
+
+.book-title-link:active,
+.user-link:active,
+.club-member-name:active {
   color: var(--accent);
   text-decoration: underline;
 }
@@ -1198,7 +1361,9 @@ section > section {
 .user-link,
 .club-member-name,
 .username {
+  min-width: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .username {
@@ -1285,7 +1450,14 @@ section > section {
   font-size: var(--font-sm);
 }
 
-.add-cover-btn:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .add-cover-btn:hover:not(:disabled) {
+    border-color: var(--text);
+    color: var(--text);
+  }
+}
+
+.add-cover-btn:active:not(:disabled) {
   border-color: var(--text);
   color: var(--text);
 }
@@ -1354,7 +1526,14 @@ section > section {
   white-space: nowrap;
 }
 
-.friend-reading-book:hover .friend-reading-title {
+@media (hover: hover) and (pointer: fine) {
+  .friend-reading-book:hover .friend-reading-title {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+}
+
+.friend-reading-book:active .friend-reading-title {
   color: var(--accent);
   text-decoration: underline;
 }
@@ -1497,7 +1676,7 @@ section > section {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  min-height: 100svh;
   padding: 24px;
 }
 
@@ -1606,8 +1785,9 @@ section > section {
 .modal {
   width: 100%;
   max-width: 460px;
-  max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: var(--radius-lg);
   background: var(--card);
   box-shadow: var(--shadow-lg);
@@ -1808,11 +1988,13 @@ section > section {
     box-shadow 0.15s ease;
 }
 
-.versus-choice:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  background: var(--card);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-3px);
+@media (hover: hover) and (pointer: fine) {
+  .versus-choice:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--card);
+    box-shadow: var(--shadow-md);
+    transform: translateY(-3px);
+  }
 }
 
 .versus-choice:active {
@@ -1950,8 +2132,9 @@ section > section {
 }
 
 .notifications-content {
-  max-height: 60vh;
+  max-height: 60dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .notification-section {
@@ -2031,7 +2214,15 @@ section > section {
   font-size: var(--font-md);
 }
 
-.club-back button:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .club-back button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+    text-decoration: none;
+  }
+}
+
+.club-back button:active:not(:disabled) {
   background: var(--hover);
   color: var(--text);
   text-decoration: none;
@@ -2042,7 +2233,14 @@ section > section {
   text-decoration: none;
 }
 
-.club-card:hover .title {
+@media (hover: hover) and (pointer: fine) {
+  .club-card:hover .title {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.club-card:active .title {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2072,6 +2270,7 @@ section > section {
 
 .shelf > li {
   position: relative;
+  min-width: 0;
 }
 
 .shelf > li.out {
@@ -2116,11 +2315,14 @@ div.shelf-tile {
   display: flex;
 }
 
-button.shelf-tile:hover:not(:disabled) {
-  background: none;
+@media (hover: hover) and (pointer: fine) {
+  button.shelf-tile:hover:not(:disabled) {
+    background: none;
+  }
 }
 
 button.shelf-tile:active:not(:disabled) {
+  background: none;
   transform: scale(0.97);
 }
 
@@ -2163,13 +2365,17 @@ button.shelf-tile:active:not(:disabled) {
   font-size: var(--font-sm);
   font-weight: 600;
   line-height: 1.25;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
 .shelf-by {
+  overflow: hidden;
   color: var(--muted);
   font-size: var(--font-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shelf-remove {
@@ -2186,7 +2392,14 @@ button.shelf-tile:active:not(:disabled) {
   box-shadow: var(--shadow-sm);
 }
 
-.shelf-remove:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .shelf-remove:hover:not(:disabled) {
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+}
+
+.shelf-remove:active:not(:disabled) {
   background: var(--danger-bg);
   color: var(--danger);
 }
@@ -2247,7 +2460,15 @@ button.shelf-tile:active:not(:disabled) {
     transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.shelf-add:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .shelf-add:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--card);
+    color: var(--text);
+  }
+}
+
+.shelf-add:active:not(:disabled) {
   border-color: var(--accent);
   background: var(--card);
   color: var(--text);
@@ -2299,6 +2520,7 @@ button.shelf-tile:active:not(:disabled) {
 
 .shelf-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-top: 16px;
@@ -2338,6 +2560,14 @@ button.shelf-tile:active:not(:disabled) {
   border: 1.5px solid var(--card);
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.roster li.more-members {
+  width: auto;
+  min-width: 26px;
+  padding: 0 6px;
+  border-style: solid;
+  font-variant-numeric: tabular-nums;
 }
 
 .club-pick {
@@ -2417,6 +2647,7 @@ button.shelf-tile:active:not(:disabled) {
   margin-top: 4px;
   color: var(--muted);
   font-size: var(--font-sm);
+  overflow-wrap: anywhere;
 }
 
 .tally strong {
@@ -2464,7 +2695,8 @@ button.shelf-tile:active:not(:disabled) {
 
 @media (width <= 560px) {
   .app {
-    padding: 0 14px 48px;
+    padding: 0 max(14px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom))
+      max(14px, env(safe-area-inset-left));
   }
 
   .book-row {
@@ -2474,6 +2706,19 @@ button.shelf-tile:active:not(:disabled) {
   /* Category names give way to the title; they're in the row's options. */
   .marks .tag {
     display: none;
+  }
+
+  /* Many categories scroll sideways instead of stacking rows above the list. */
+  .category-bar .filter-row > .chip-picker {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .category-bar .chip {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .title,
@@ -2532,4 +2777,45 @@ button.shelf-tile:active:not(:disabled) {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* iOS zooms into any input under 16px and stays zoomed. */
+@media (pointer: coarse) {
+  .status-menu-new input,
+  .status-menu-review .review,
+  .add-cover-form input {
+    font-size: var(--font-lg);
+  }
+}
+
+/* ---------- Dev data toggle (dev builds only) ---------- */
+.dev-data-toggle {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  z-index: 3000;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font);
+  transform: translateX(-50%);
+}
+
+.dev-data-toggle button {
+  padding: 4px 12px;
+  white-space: nowrap;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--font-xs);
+  transition: none;
+}
+
+.dev-data-toggle button.active {
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
 }
