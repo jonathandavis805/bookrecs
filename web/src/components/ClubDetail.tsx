@@ -5,19 +5,17 @@ import {
   type ClubDetailData,
   type ClubMember,
   type ClubNomination,
+  type ClubStage,
   errorMessage,
-  type SearchHit,
   type User,
 } from "../api";
-import { useBookSearch } from "../useBookSearch";
-import { ClubBallot, MAX_RANKED } from "./ClubBallot";
 import { ClubResults } from "./ClubResults";
+import { ClubShelf } from "./ClubShelf";
 import { Byline, Cover } from "./ui/Book";
 import { IconChevronLeft, IconClock } from "./ui/icons";
 import { ConfirmDialog, Modal } from "./ui/Modal";
-import { MoreButton } from "./ui/MoreButton";
 import { RemoveButton } from "./ui/RemoveButton";
-import { StatusPicker, statusLabel } from "./ui/StatusPicker";
+import { StatusPicker } from "./ui/StatusPicker";
 
 function goBackToClubs() {
   // Arrived from inside the app (the clubs list)? Go back so the browser
@@ -39,9 +37,6 @@ function BackToClubs() {
     </div>
   );
 }
-
-const MAX_NOMINATIONS = 3;
-const PLACES = ["1st", "2nd", "3rd"];
 
 export default function ClubDetail({ user, clubId }: { user: User; clubId: number }) {
   const [data, setData] = useState<ClubDetailData | null>(null);
@@ -65,6 +60,14 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
   const ballotSaves = useRef(0);
   const [runoffBusy, setRunoffBusy] = useState(false);
   const [showResetVote, setShowResetVote] = useState(false);
+  // Watching the vote close reveals the pick; arriving after it closed doesn't replay that.
+  const [revealed, setRevealed] = useState(false);
+  const lastStage = useRef<ClubStage | null>(null);
+  const stage = data?.stage ?? null;
+  useEffect(() => {
+    if (stage === "closed" && (lastStage.current === "voting" || lastStage.current === "runoff")) setRevealed(true);
+    lastStage.current = stage;
+  }, [stage]);
 
   const load = useCallback(
     async (background = false) => {
@@ -165,15 +168,7 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
   const transferCandidates = data.members.filter((m) => m.status === "accepted" && m.role !== "owner");
   const activeNominations = data.nominations.filter((n) => n.vetoed_by == null);
   const inPlay = activeNominations.filter((n) => !n.eliminated);
-  const memberCount = data.members.filter((m) => m.status === "accepted").length;
-  const myNominations = data.nominations.filter((n) => n.user_id === user.id).length;
   const ballot = draft ?? data.myBallot;
-  // Nomination order, which holds still while you rank; books out of the running sink.
-  const sortedNominations = [
-    ...inPlay,
-    ...activeNominations.filter((n) => n.eliminated),
-    ...data.nominations.filter((n) => n.vetoed_by != null),
-  ];
 
   async function act(fn: () => Promise<unknown>, message?: string) {
     setError("");
@@ -355,7 +350,9 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
       {error && <div className="error">{error}</div>}
       {info && <div className="success">{info}</div>}
 
-      {data.currentPick && <CurrentPick pick={data.currentPick} onMoved={load} />}
+      {data.currentPick && (
+        <CurrentPick pick={data.currentPick} hero={!nominating && !voting} revealed={revealed} onMoved={load} />
+      )}
 
       <section>
         <div className="card-head">
@@ -406,84 +403,35 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
           <p className="muted">The owner hasn't opened nominations for the next book yet.</p>
         )}
 
-        {nominating && (
-          <>
-            {myNominations < MAX_NOMINATIONS ? (
-              <NominatePane clubId={clubId} onNominated={load} />
-            ) : (
-              <p className="muted club-nominate">
-                You've used all {MAX_NOMINATIONS} of your nominations. Withdraw one to swap it.
-              </p>
-            )}
-
-            {data.nominations.length === 0 ? (
-              <div className="empty">No nominations yet — suggest the first book.</div>
-            ) : (
-              <ul className="book-list">
-                {sortedNominations.map((n) => (
-                  <NominationRow
-                    key={n.id}
-                    n={n}
-                    onRemove={
-                      isOwner || (n.user_id === user.id && n.vetoed_by == null) ? () => setRemoveTarget(n) : undefined
-                    }
-                  />
-                ))}
-              </ul>
-            )}
-
-            <p className="muted club-note">
-              {Math.min(myNominations, MAX_NOMINATIONS)} of your {MAX_NOMINATIONS} nominations used.
-              {!isOwner && " The owner starts the vote once the field is set."}
-            </p>
-          </>
+        {runoff && (
+          <div className="club-runoff-banner">
+            <IconClock size={18} />
+            <span>
+              <strong>Runoff</strong> — {inPlay.map((n) => `"${n.title}"`).join(" vs ")}. Vote again between these to
+              break the tie.
+            </span>
+          </div>
         )}
 
-        {voting && (
-          <>
-            {runoff && (
-              <div className="club-runoff-banner">
-                <IconClock size={18} />
-                <span>
-                  <strong>Runoff</strong> — {inPlay.map((n) => `"${n.title}"`).join(" vs ")}. Vote again between these
-                  to break the tie.
-                </span>
-              </div>
-            )}
+        {(nominating || voting) && (
+          <ClubShelf
+            data={data}
+            userId={user.id}
+            isOwner={isOwner}
+            ballot={ballot}
+            onBallot={saveBallot}
+            onNominated={load}
+            onVeto={setVetoTarget}
+            onRemove={setRemoveTarget}
+          />
+        )}
 
-            <p className="muted club-note">
-              {ballot.length === 0 ? "Rank up to three books, best first. " : ""}
-              {data.votedCount} of {memberCount} {memberCount === 1 ? "member has" : "members have"} voted.
-            </p>
-            {ballot.length > 0 && <ClubBallot ballot={ballot} nominations={data.nominations} onChange={saveBallot} />}
-
-            {data.nominations.length === 0 ? (
-              <div className="empty">No nominations yet.</div>
-            ) : (
-              <ul className="book-list">
-                {sortedNominations
-                  .filter((n) => !ballot.includes(n.id))
-                  .map((n) => (
-                    <NominationRow
-                      key={n.id}
-                      n={n}
-                      place={ballot.length}
-                      onVote={() => saveBallot([...ballot, n.id])}
-                      onVeto={data.myVetoUsed ? undefined : () => setVetoTarget(n)}
-                      onRemove={isOwner && !n.eliminated ? () => setRemoveTarget(n) : undefined}
-                    />
-                  ))}
-              </ul>
-            )}
-
-            {isOwner && (
-              <p className="muted club-note">
-                <button type="button" className="link" onClick={() => setShowResetVote(true)}>
-                  Back to nominations
-                </button>
-              </p>
-            )}
-          </>
+        {voting && isOwner && (
+          <p className="muted club-note">
+            <button type="button" className="link" onClick={() => setShowResetVote(true)}>
+              Back to nominations
+            </button>
+          </p>
         )}
       </section>
 
@@ -677,139 +625,35 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
   );
 }
 
-function NominatePane({ clubId, onNominated }: { clubId: number; onNominated: () => void }) {
-  const [q, setQ] = useState("");
-  const { hits, searching, error: searchError } = useBookSearch(q, true);
-  const [status, setStatus] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-
-  async function nominate(hit: SearchHit) {
-    setStatus((s) => ({ ...s, [hit.key]: "Nominating…" }));
-    setError("");
-    try {
-      await api(`/api/clubs/${clubId}/nominate`, {
-        method: "POST",
-        body: JSON.stringify(hit.bookId != null ? { book_id: hit.bookId } : { ol_key: hit.key, year: hit.year }),
-      });
-      setStatus((s) => ({ ...s, [hit.key]: "Nominated" }));
-      setQ("");
-      onNominated();
-    } catch (e) {
-      setStatus((s) => ({ ...s, [hit.key]: "" }));
-      setError(errorMessage(e));
-    }
-  }
-
-  return (
-    <div className="club-nominate">
-      <div className="search-bar">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your lists or Open Library…" />
-        {searching && <span className="searching-indicator">Searching…</span>}
-      </div>
-      {(error || searchError) && <div className="error">{error || searchError}</div>}
-      {hits.length > 0 && (
-        <ul className="result-list">
-          {hits.map((h) => {
-            const st = status[h.key];
-            return (
-              <li key={h.key} className="book-row">
-                <Cover url={h.coverUrl} />
-                <div className="info">
-                  <div className="title">
-                    {h.title}
-                    {h.mine && <span className="badge">{statusLabel(h.mine)}</span>}
-                  </div>
-                  <Byline author={h.author} year={h.year} />
-                </div>
-                <div className="actions">
-                  {st === "Nominated" ? (
-                    <span className="success-text">Nominated</span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => nominate(h)}
-                      disabled={st === "Nominating…" || st === "Nominated"}
-                    >
-                      {st === "Nominating…" ? "…" : "Nominate"}
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function NominationRow({
-  n,
-  place = 0,
-  onVote,
-  onVeto,
-  onRemove,
-}: {
-  n: ClubNomination;
-  // Where on the ballot voting for it would put it.
-  place?: number;
-  onVote?: () => void;
-  onVeto?: () => void;
-  onRemove?: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const vetoed = n.vetoed_by != null;
-  const out = vetoed || !!n.eliminated;
-  const veto = out ? undefined : onVeto;
-  return (
-    <li className={`book-row${out ? " out" : ""}`}>
-      <Cover url={n.cover_url} />
-      <div className="info">
-        <div className="title">
-          {n.title}
-          {vetoed && <span className="badge">Vetoed by {n.vetoedBy ?? "a member"}</span>}
-          {!vetoed && !!n.eliminated && <span className="badge">Not in the runoff</span>}
-        </div>
-        <Byline author={n.author} year={n.first_publish_year} extra={`nominated by ${n.nominatedBy}`} />
-      </div>
-      {onVote && !out && place < MAX_RANKED && (
-        <button
-          type="button"
-          className="btn-secondary btn-sm"
-          aria-label={`Rank ${n.title} ${PLACES[place]}`}
-          onClick={onVote}
-        >
-          Rank {PLACES[place]}
-        </button>
-      )}
-      {(veto || onRemove) && <MoreButton title={n.title} open={open} onToggle={() => setOpen(!open)} />}
-      {open && (
-        <div className="row-panel">
-          <div className="row-panel-line">
-            {veto && (
-              <button type="button" className="link danger" onClick={veto}>
-                Veto
-              </button>
-            )}
-            {onRemove && (
-              <button type="button" className="link danger" onClick={onRemove}>
-                Remove
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </li>
-  );
-}
-
+// Between rounds the pick takes the stage; while the next is chosen it shrinks to a row.
 function CurrentPick({
   pick,
+  hero,
+  revealed,
   onMoved,
 }: {
   pick: NonNullable<ClubDetailData["currentPick"]>;
+  hero: boolean;
+  revealed: boolean;
   onMoved: () => Promise<void>;
 }) {
+  if (hero) {
+    return (
+      <section className={`club-pick${revealed ? " revealed" : ""}`}>
+        <span className="shelf-kicker">{revealed ? "The club picked" : "Current read"}</span>
+        <div className="club-pick-cover">
+          <Cover url={pick.cover_url} size="lg" />
+        </div>
+        <h3 className="club-pick-title">
+          <a href={`#/book/${pick.book_id}`} className="book-title-link">
+            {pick.title}
+          </a>
+        </h3>
+        <Byline author={pick.author} year={pick.first_publish_year} />
+        <StatusPicker status={pick.mine} book={{ book_id: pick.book_id }} onChange={() => onMoved()} />
+      </section>
+    );
+  }
   return (
     <section>
       <h3 className="section-title">Current read</h3>
