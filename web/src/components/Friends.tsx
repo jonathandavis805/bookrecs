@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage, type ReadingItem } from "../api";
 import { useData } from "../useData";
+import { usePending } from "../usePending";
 import { Cover } from "./ui/Book";
 import { ConfirmDialog } from "./ui/Modal";
 import { RemoveButton } from "./ui/RemoveButton";
@@ -34,6 +35,7 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
   const incoming = requests?.incoming ?? [];
   const outgoing = requests?.outgoing ?? [];
   const [removing, setRemoving] = useState<Friend | null>(null);
+  const { busy, run } = usePending();
   const [addInput, setAddInput] = useState("");
   const [searchResults, setSearchResults] = useState<SearchableUser[]>([]);
   const [searching, setSearching] = useState(false);
@@ -69,7 +71,9 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
     };
   }, [addInput]);
 
-  async function addFriend(usernameOrEmail: string) {
+  const addFriend = (usernameOrEmail: string) => run(`add:${usernameOrEmail}`, () => sendRequest(usernameOrEmail));
+
+  async function sendRequest(usernameOrEmail: string) {
     setError("");
     setInfo("");
     try {
@@ -130,8 +134,8 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
             enterKeyHint="send"
           />
           {addInput.trim() && (
-            <button type="submit" className="btn-primary">
-              Add friend
+            <button type="submit" className="btn-primary" disabled={!!busy(`add:${addInput.trim()}`)}>
+              {busy(`add:${addInput.trim()}`) ? "Sending…" : "Add friend"}
             </button>
           )}
         </form>
@@ -154,8 +158,13 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
                     ) : isPending ? (
                       <span className="muted">Request sent</span>
                     ) : (
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => addFriend(u.username)}>
-                        Add friend
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={!!busy(`add:${u.username}`)}
+                        onClick={() => addFriend(u.username)}
+                      >
+                        {busy(`add:${u.username}`) ? "Sending…" : "Add friend"}
                       </button>
                     )}
                   </div>
@@ -175,11 +184,21 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
                 <li key={r.id} className="row">
                   <span className="username">{r.username}</span>
                   <div className="actions">
-                    <button type="button" className="btn-secondary btn-sm" onClick={() => respond(r.id, "decline")}>
-                      Decline
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={!!busy(`request:${r.id}`)}
+                      onClick={() => run(`request:${r.id}`, () => respond(r.id, "decline"), "decline")}
+                    >
+                      {busy(`request:${r.id}`) === "decline" ? "Declining…" : "Decline"}
                     </button>
-                    <button type="button" className="btn-primary btn-sm" onClick={() => respond(r.id, "accept")}>
-                      Accept
+                    <button
+                      type="button"
+                      className="btn-primary btn-sm"
+                      disabled={!!busy(`request:${r.id}`)}
+                      onClick={() => run(`request:${r.id}`, () => respond(r.id, "accept"), "accept")}
+                    >
+                      {busy(`request:${r.id}`) === "accept" ? "Accepting…" : "Accept"}
                     </button>
                   </div>
                 </li>
@@ -218,7 +237,11 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
                     <a className="user-link" href={`#/u/${encodeURIComponent(f.username)}`}>
                       {f.username}
                     </a>
-                    <RemoveButton title={`Remove ${f.username}`} onClick={() => setRemoving(f)} />
+                    <RemoveButton
+                      title={`Remove ${f.username}`}
+                      onClick={() => setRemoving(f)}
+                      disabled={!!busy(`unfriend:${f.user_id}`)}
+                    />
                   </div>
                   {f.reading.length > 0 && (
                     <div className="friend-reading">
@@ -248,7 +271,7 @@ export default function Friends({ refreshKey, onFriendRequestsChanged }: Friends
           confirmLabel="Remove friend"
           danger
           onConfirm={() => {
-            unfriend(removing.user_id);
+            run(`unfriend:${removing.user_id}`, () => unfriend(removing.user_id));
             setRemoving(null);
           }}
           onCancel={() => setRemoving(null)}

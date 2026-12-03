@@ -9,6 +9,7 @@ import {
   errorMessage,
   type User,
 } from "../api";
+import { usePending } from "../usePending";
 import { ClubResults } from "./ClubResults";
 import { ClubShelf } from "./ClubShelf";
 import { Byline, Cover } from "./ui/Book";
@@ -62,6 +63,7 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
   const ballotSaves = useRef(0);
   const [runoffBusy, setRunoffBusy] = useState(false);
   const [showResetVote, setShowResetVote] = useState(false);
+  const { busy, run } = usePending();
   // Watching the vote close reveals the pick; arriving after it closed doesn't replay that.
   const [revealed, setRevealed] = useState(false);
   const lastStage = useRef<ClubStage | null>(null);
@@ -365,23 +367,23 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
             <button
               type="button"
               className="btn-primary btn-sm"
-              onClick={startVoting}
-              disabled={activeNominations.length === 0}
+              onClick={() => run("stage", startVoting)}
+              disabled={activeNominations.length === 0 || !!busy("stage")}
               title={
                 activeNominations.length === 0
                   ? "Nominate at least one book first"
                   : "Lock nominations and open the vote"
               }
             >
-              Start voting
+              {busy("stage") ? "Starting…" : "Start voting"}
             </button>
           )}
           {isOwner && voting && (
             <button
               type="button"
               className="btn-primary btn-sm"
-              onClick={closeVote}
-              disabled={inPlay.length === 0 || data.votedCount === 0}
+              onClick={() => run("stage", closeVote)}
+              disabled={inPlay.length === 0 || data.votedCount === 0 || !!busy("stage")}
               title={
                 activeNominations.length === 0
                   ? data.nominations.length > 0
@@ -392,12 +394,17 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
                     : "Most points wins"
               }
             >
-              {runoff ? "Close runoff" : "Close voting"}
+              {busy("stage") ? "Closing…" : runoff ? "Close runoff" : "Close voting"}
             </button>
           )}
           {isOwner && !voting && !nominating && (
-            <button type="button" className="btn-primary btn-sm" onClick={openNominations}>
-              Start nominations
+            <button
+              type="button"
+              className="btn-primary btn-sm"
+              onClick={() => run("stage", openNominations)}
+              disabled={!!busy("stage")}
+            >
+              {busy("stage") ? "Opening…" : "Start nominations"}
             </button>
           )}
         </div>
@@ -690,10 +697,11 @@ function MembersPane({
   data: ClubDetailData;
   userId: number;
   isOwner: boolean;
-  onRemove: (userId: number) => void;
-  onInvited: () => void;
+  onRemove: (userId: number) => Promise<void>;
+  onInvited: () => Promise<void>;
   onError: (msg: string) => void;
 }) {
+  const { busy, run } = usePending();
   const [friends, setFriends] = useState<{ user_id: number; username: string }[]>([]);
   const [addQ, setAddQ] = useState("");
   const [addBusy, setAddBusy] = useState(false);
@@ -722,7 +730,7 @@ function MembersPane({
         body: JSON.stringify({ username }),
       });
       setAddQ("");
-      onInvited();
+      await onInvited();
     } catch (e) {
       onError(errorMessage(e));
     }
@@ -782,7 +790,8 @@ function MembersPane({
         {isOwner && m.role !== "owner" && (
           <RemoveButton
             title={m.status === "pending" ? "Cancel invite" : "Remove from club"}
-            onClick={() => onRemove(m.user_id)}
+            onClick={() => run(`remove:${m.user_id}`, () => onRemove(m.user_id))}
+            disabled={!!busy(`remove:${m.user_id}`)}
           />
         )}
       </li>
@@ -804,15 +813,21 @@ function MembersPane({
           />
           {addQ.trim() && (
             <button type="submit" className="btn-secondary" disabled={addBusy}>
-              Invite
+              {addBusy ? "Inviting…" : "Invite"}
             </button>
           )}
         </form>
         {inviteCandidates.length > 0 && (
           <div className="chip-picker">
             {inviteCandidates.slice(0, SUGGESTED_INVITES).map((f) => (
-              <button key={f.user_id} type="button" className="chip" onClick={() => invite(f.username)}>
-                + {f.username}
+              <button
+                key={f.user_id}
+                type="button"
+                className="chip"
+                disabled={!!busy(`invite:${f.username}`)}
+                onClick={() => run(`invite:${f.username}`, () => invite(f.username))}
+              >
+                {busy(`invite:${f.username}`) ? `Inviting ${f.username}…` : `+ ${f.username}`}
               </button>
             ))}
             {inviteCandidates.length > SUGGESTED_INVITES && (

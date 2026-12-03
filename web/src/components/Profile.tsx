@@ -13,6 +13,7 @@ import {
 } from "../api";
 import { bump, collapse, fly, nextFrame } from "../motion";
 import { useData } from "../useData";
+import { usePending } from "../usePending";
 import { CategoryBar } from "./Categories";
 import { Byline, Cover } from "./ui/Book";
 import { Finished } from "./ui/Finished";
@@ -53,6 +54,7 @@ export default function Profile({ username, me }: Props) {
   const [moved, setMoved] = useState<Record<number, MineStatus>>({});
   // Reviews typed but not saved.
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const { busy, run } = usePending();
   const [finishing, setFinishing] = useState<{
     book: ListItem;
     from: HTMLElement | null;
@@ -308,8 +310,13 @@ export default function Profile({ username, me }: Props) {
               onChange={(e) => setDrafts((d) => ({ ...d, [b.book_id]: e.target.value }))}
             />
             {draft !== (extra.review ?? "") && (
-              <button type="button" className="btn-primary btn-sm" onClick={() => saveReview(b.book_id, draft)}>
-                Save review
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                disabled={!!busy(`review:${b.book_id}`)}
+                onClick={() => run(`review:${b.book_id}`, () => saveReview(b.book_id, draft))}
+              >
+                {busy(`review:${b.book_id}`) ? "Saving…" : "Save review"}
               </button>
             )}
           </div>
@@ -363,8 +370,13 @@ export default function Profile({ username, me }: Props) {
                   {marks(b, { audio: b.listening })}
                   {isSelf ? (
                     <>
-                      <button type="button" className="btn-secondary btn-sm" onClick={() => finish(b)}>
-                        Finish
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={!!busy(`finish:${b.book_id}`)}
+                        onClick={() => run(`finish:${b.book_id}`, () => finish(b))}
+                      >
+                        {busy(`finish:${b.book_id}`) ? "Finishing…" : "Finish"}
                       </button>
                       {options("reading", b, readingStatus(b.listening, alreadyRead(b)))}
                     </>
@@ -388,9 +400,10 @@ export default function Profile({ username, me }: Props) {
                   <button
                     type="button"
                     className="btn-secondary btn-sm"
-                    onClick={() => move("reading/from-wishlist", { book_id: nextUp.book_id })}
+                    disabled={!!busy("start")}
+                    onClick={() => run("start", () => move("reading/from-wishlist", { book_id: nextUp.book_id }))}
                   >
-                    Start
+                    {busy("start") ? "Starting…" : "Start"}
                   </button>
                 </li>
               )}

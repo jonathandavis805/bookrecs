@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage, type User } from "../api";
+import { usePending } from "../usePending";
 import Appearance from "./Appearance";
 import { Switch } from "./ui/Switch";
 
@@ -13,6 +14,7 @@ export default function Account({ user, onChangePassword }: AccountProps) {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [token, setToken] = useState("");
+  const { busy, run } = usePending();
 
   useEffect(() => {
     api<{ discoverable: boolean }>("/api/me/privacy")
@@ -87,8 +89,13 @@ export default function Account({ user, onChangePassword }: AccountProps) {
         {token ? (
           <code className="token">{token}</code>
         ) : (
-          <button type="button" className="btn-secondary token-button" onClick={generateToken}>
-            Generate token
+          <button
+            type="button"
+            className="btn-secondary token-button"
+            disabled={!!busy("token")}
+            onClick={() => run("token", generateToken)}
+          >
+            {busy("token") ? "Generating…" : "Generate token"}
           </button>
         )}
       </section>
