@@ -108,7 +108,8 @@ button {
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -119,6 +120,13 @@ button {
 
 button:active:not(:disabled) {
   background: var(--hover);
+  transform: scale(0.97);
+}
+
+/* Tabs and menu rows highlight instead; scaling them shrinks the underline and the row. */
+.tabs button:active:not(:disabled),
+.status-menu-item:active:not(:disabled) {
+  transform: none;
 }
 
 button:disabled {
@@ -384,7 +392,7 @@ textarea:focus {
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 60%, transparent);
   transition:
-    transform 0.15s ease,
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 0.15s ease;
 }
 
@@ -618,7 +626,8 @@ textarea:focus {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status-menu-panel {
+  .status-menu-panel,
+  .user-menu-card {
     animation-name: status-menu-fade;
   }
 
@@ -764,11 +773,12 @@ textarea:focus {
   font-weight: 500;
   white-space: nowrap;
   transform: translateX(-50%);
+  transform-origin: bottom center;
   pointer-events: none;
 }
 
 .tooltip.animated {
-  animation: tooltip-in 0.125s ease-out;
+  animation: tooltip-in 125ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @keyframes tooltip-in {
@@ -1727,7 +1737,7 @@ section > section {
 }
 
 .user-menu-chevron {
-  transition: transform 0.15s ease;
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .user-menu-chevron.open {
@@ -1749,6 +1759,7 @@ section > section {
   background: var(--card);
   box-shadow: var(--shadow-lg);
   transform-origin: top right;
+  animation: status-menu-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .user-menu-card button {
@@ -1780,6 +1791,7 @@ section > section {
   justify-content: center;
   padding: 24px;
   background: var(--overlay);
+  animation: overlay-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .modal {
@@ -1791,6 +1803,31 @@ section > section {
   border-radius: var(--radius-lg);
   background: var(--card);
   box-shadow: var(--shadow-lg);
+  animation: modal-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* The finished cover is flown to a slot measured on mount, so this modal must not be scaling then. */
+.modal.finished {
+  animation: none;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    animation-name: overlay-in;
+  }
 }
 
 .modal-header {
@@ -1863,7 +1900,7 @@ section > section {
 }
 
 .finished-overlay {
-  transition: opacity 0.3s ease;
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .finished-overlay.leaving {
@@ -1883,9 +1920,9 @@ section > section {
   height: 174px;
   margin-bottom: 18px;
   transition:
-    height 0.35s ease,
-    margin 0.35s ease,
-    opacity 0.2s ease;
+    height 300ms cubic-bezier(0.77, 0, 0.175, 1),
+    margin 300ms cubic-bezier(0.77, 0, 0.175, 1),
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .finished-hero.tucked {
@@ -1915,8 +1952,8 @@ section > section {
   opacity: 0;
   transform: translateY(8px);
   transition:
-    opacity 0.3s ease-out,
-    transform 0.3s ease-out;
+    opacity 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 300ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .finished-body.in {
@@ -2096,6 +2133,8 @@ section > section {
   .landed,
   .arrived-tab,
   .versus-choice,
+  .versus-choice.won,
+  .versus-choice.incoming:not(.won, .lost),
   .ticked,
   .settled {
     animation: none;
@@ -2506,7 +2545,7 @@ button.shelf-tile:active:not(:disabled) {
 @keyframes shelf-stamp {
   from {
     opacity: 0;
-    transform: scale(0.4) rotate(-20deg);
+    transform: scale(0.9) rotate(-12deg);
   }
 }
 
