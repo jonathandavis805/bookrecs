@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type User } from "./api";
 import Account from "./components/Account";
 import AddBook from "./components/AddBook";
@@ -14,6 +14,8 @@ import UserMenu from "./components/UserMenu";
 import { IconBell } from "./components/ui/icons";
 import { adoptAccountTheme } from "./theme";
 import { clearCache } from "./useData";
+
+const DataToggle = import.meta.env.DEV ? lazy(() => import("./dev/DataToggle")) : null;
 
 type Route =
   | { name: "books" }
@@ -80,21 +82,31 @@ export default function App() {
     window.scrollTo(0, history.state?.scroll ?? 0);
   }, [route]);
 
-  if (user === undefined) return <div className="centered">Loading…</div>;
-  if (user === null) return <Auth onAuthed={setUser} />;
-
   return (
-    <Main
-      user={user}
-      route={route}
-      onLogout={() => {
-        clearCache();
-        setUser(null);
-      }}
-      onNavigate={(name) => {
-        window.location.hash = name === "books" ? "#/books" : `#/${name}`;
-      }}
-    />
+    <>
+      {user === undefined ? (
+        <div className="centered">Loading…</div>
+      ) : user === null ? (
+        <Auth onAuthed={setUser} />
+      ) : (
+        <Main
+          user={user}
+          route={route}
+          onLogout={() => {
+            clearCache();
+            setUser(null);
+          }}
+          onNavigate={(name) => {
+            window.location.hash = name === "books" ? "#/books" : `#/${name}`;
+          }}
+        />
+      )}
+      {DataToggle && user !== undefined && (
+        <Suspense>
+          <DataToggle username={user?.username ?? null} />
+        </Suspense>
+      )}
+    </>
   );
 }
 
@@ -189,7 +201,7 @@ function Main({
             title="Notifications"
           >
             <IconBell size={20} />
-            {unreadCount > 0 && <span className="notification-badge">{unreadCount}</span>}
+            {unreadCount > 0 && <span className="notification-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}
           </button>
           <UserMenu username={user.username} onAccount={() => (window.location.hash = "#/account")} onLogout={logout} />
         </div>

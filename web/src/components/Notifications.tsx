@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type NotificationItem } from "../api";
+import { usePending } from "../usePending";
 import { Modal } from "./ui/Modal";
 
 interface NotificationsProps {
@@ -37,6 +38,7 @@ export default function Notifications({
   onCountChange,
 }: NotificationsProps) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const { busy, run } = usePending();
   const [loading, setLoading] = useState(true);
 
   // Shows the list as it was on open (so new items stay highlighted), then marks
@@ -79,22 +81,22 @@ export default function Notifications({
     if (n.type === "friend_request" && data.requestId) {
       const path = `/api/friends/requests/${data.requestId}`;
       return [
-        ["Decline", () => respond("decline friend request", `${path}/decline`, undefined, true)],
-        ["Accept", () => respond("accept friend request", `${path}/accept`, undefined, true)],
+        ["Decline", "Declining…", () => respond("decline friend request", `${path}/decline`, undefined, true)],
+        ["Accept", "Accepting…", () => respond("accept friend request", `${path}/accept`, undefined, true)],
       ] as const;
     }
     if (n.type === "club_invite" && data.clubId) {
       const path = `/api/clubs/${data.clubId}/respond`;
       return [
-        ["Decline", () => respond("decline club invite", path, { accept: false }, true)],
-        ["Join", () => respond("join club", path, { accept: true }, true)],
+        ["Decline", "Declining…", () => respond("decline club invite", path, { accept: false }, true)],
+        ["Join", "Joining…", () => respond("join club", path, { accept: true }, true)],
       ] as const;
     }
     const userId = data.userId ?? data.id;
     if (n.type === "new_user_signup" && userId) {
       return [
-        ["Reject", () => respond("reject user", `/api/users/${userId}/reject`)],
-        ["Approve", () => respond("approve user", `/api/users/${userId}/approve`)],
+        ["Reject", "Rejecting…", () => respond("reject user", `/api/users/${userId}/reject`)],
+        ["Approve", "Approving…", () => respond("approve user", `/api/users/${userId}/approve`)],
       ] as const;
     }
     return [];
@@ -103,6 +105,12 @@ export default function Notifications({
   function renderItem(n: NotificationItem) {
     const [secondary, primary] = actions(n);
     const extra = n.details.length - MAX_DETAILS;
+    const doing = busy(n.key);
+    const button = ([label, busyLabel, action]: readonly [string, string, () => Promise<void>], className: string) => (
+      <button type="button" className={className} disabled={!!doing} onClick={() => run(n.key, action, label)}>
+        {doing === label ? busyLabel : label}
+      </button>
+    );
     return (
       <li key={n.key} className={`notification-item${!n.read ? " unread" : ""}`}>
         <div className="notification-content">
@@ -119,12 +127,8 @@ export default function Notifications({
           <div className="notification-time">{formatTime(n.created_at)}</div>
           {n.actionable && primary && secondary && (
             <div className="notification-actions">
-              <button type="button" className="btn-secondary btn-sm" onClick={secondary[1]}>
-                {secondary[0]}
-              </button>
-              <button type="button" className="btn-primary btn-sm" onClick={primary[1]}>
-                {primary[0]}
-              </button>
+              {button(secondary, "btn-secondary btn-sm")}
+              {button(primary, "btn-primary btn-sm")}
             </div>
           )}
           {!n.actionable && n.data?.clubId && n.type.startsWith("club") && (

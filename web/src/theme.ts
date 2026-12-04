@@ -292,6 +292,8 @@ export function applyTheme(setting: ThemeSetting) {
   styleEl.textContent = `${STATIC_CSS}\n${custom}`;
   document.documentElement.dataset.theme = setting.preset;
   document.documentElement.dataset.font = setting.font;
+  // The phone's status bar matches the page top, which is the theme's background.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", paletteOf(setting).bg);
 }
 
 const STORAGE_KEY = "bookrecs-theme";

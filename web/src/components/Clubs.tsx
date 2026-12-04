@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type ClubInvite, type ClubStage, type ClubSummary, errorMessage } from "../api";
 import { useData } from "../useData";
+import { usePending } from "../usePending";
 
 const STAGE_LABEL: Record<ClubStage, string> = {
   nominating: "Nominating",
@@ -20,6 +21,7 @@ export default function Clubs({ refreshKey, onClubsChanged }: { refreshKey: numb
   const invites = data?.invites ?? [];
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const { busy, run } = usePending();
 
   // Invites answered from the notifications panel.
   useEffect(() => {
@@ -64,22 +66,37 @@ export default function Clubs({ refreshKey, onClubsChanged }: { refreshKey: numb
         <section>
           <h3 className="section-title">Club invites</h3>
           <ul className="plain-list">
-            {invites.map((inv) => (
-              <li key={inv.clubId} className="row club-invite-row">
-                <div className="info">
-                  <div className="title">{inv.name}</div>
-                  <div className="author">Invited by {inv.inviter ? `${inv.inviter}` : "a friend"}</div>
-                </div>
-                <div className="actions">
-                  <button type="button" className="btn-secondary btn-sm" onClick={() => respond(inv.clubId, false)}>
-                    Decline
-                  </button>
-                  <button type="button" className="btn-primary btn-sm" onClick={() => respond(inv.clubId, true)}>
-                    Accept
-                  </button>
-                </div>
-              </li>
-            ))}
+            {invites.map((inv) => {
+              const doing = busy(`invite:${inv.clubId}`);
+              const answer = (accept: boolean) =>
+                run(`invite:${inv.clubId}`, () => respond(inv.clubId, accept), accept ? "accept" : "decline");
+              return (
+                <li key={inv.clubId} className="row club-invite-row">
+                  <div className="info">
+                    <div className="title">{inv.name}</div>
+                    <div className="author">Invited by {inv.inviter ? `${inv.inviter}` : "a friend"}</div>
+                  </div>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={!!doing}
+                      onClick={() => answer(false)}
+                    >
+                      {doing === "decline" ? "Declining…" : "Decline"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary btn-sm"
+                      disabled={!!doing}
+                      onClick={() => answer(true)}
+                    >
+                      {doing === "accept" ? "Joining…" : "Accept"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

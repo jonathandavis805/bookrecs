@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { api, type Book, type Category, errorMessage, type MineStatus } from "../api";
 import { useData } from "../useData";
+import { usePending } from "../usePending";
 import { Byline } from "./ui/Book";
 import { Finished } from "./ui/Finished";
 import { StatusMenu } from "./ui/StatusMenu";
@@ -34,7 +35,10 @@ export default function BookDetail({ bookId }: { bookId: number }) {
   // A review typed but not saved.
   const [draft, setDraft] = useState<string | null>(null);
   const [showAddCover, setShowAddCover] = useState(false);
+  const pending = usePending();
+  const addCover = () => pending.run("cover", addCoverImage);
   const [coverUrl, setCoverUrl] = useState("");
+  const [brokenCover, setBrokenCover] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
   const head = useRef<HTMLDivElement>(null);
 
@@ -124,8 +128,13 @@ export default function BookDetail({ bookId }: { bookId: number }) {
   return (
     <div className="page">
       <div className="book-head" ref={head}>
-        {book.cover_url ? (
-          <img src={book.cover_url} alt={book.title} className="cover-lg" />
+        {book.cover_url && brokenCover !== book.cover_url ? (
+          <img
+            src={book.cover_url}
+            alt={book.title}
+            className="cover-lg"
+            onError={() => setBrokenCover(book.cover_url)}
+          />
         ) : (
           <div className="cover-lg no-cover">
             {showAddCover ? (
@@ -135,7 +144,7 @@ export default function BookDetail({ bookId }: { bookId: number }) {
                   placeholder="Image URL"
                   value={coverUrl}
                   onChange={(e) => setCoverUrl(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && addCoverImage()}
+                  onKeyDown={(e) => e.key === "Enter" && addCover()}
                 />
                 <div className="add-cover-buttons">
                   <button
@@ -148,8 +157,13 @@ export default function BookDetail({ bookId }: { bookId: number }) {
                   >
                     Cancel
                   </button>
-                  <button type="button" onClick={addCoverImage} className="btn-primary btn-sm">
-                    Add
+                  <button
+                    type="button"
+                    onClick={addCover}
+                    className="btn-primary btn-sm"
+                    disabled={!!pending.busy("cover")}
+                  >
+                    {pending.busy("cover") ? "Adding…" : "Add"}
                   </button>
                 </div>
               </div>

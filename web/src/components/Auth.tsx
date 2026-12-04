@@ -69,6 +69,9 @@ export default function Auth({ onAuthed }: { onAuthed: (u: User) => void }) {
             value={usernameOrEmail}
             onChange={(e) => setUsernameOrEmail(e.target.value)}
             placeholder="Username or email"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
             autoFocus
             required
           />
@@ -78,10 +81,20 @@ export default function Auth({ onAuthed }: { onAuthed: (u: User) => void }) {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Username"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
               autoFocus
               required
             />
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" required />
+            <input
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Email"
+              required
+            />
           </>
         )}
         <input
@@ -89,6 +102,7 @@ export default function Auth({ onAuthed }: { onAuthed: (u: User) => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Password"
+          autoComplete={mode === "login" ? "current-password" : "new-password"}
           required
         />
 

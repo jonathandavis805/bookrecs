@@ -117,7 +117,7 @@ export function ClubResults({
                       </a>
                       {won && <span className="badge">Winner</span>}
                     </div>
-                    <Byline author={n.author} year={n.first_publish_year} extra={`nominated by ${n.nominatedBy}`} />
+                    <Byline author={n.author} year={n.first_publish_year} />
                     <div className="tally">
                       {vetoed ? (
                         `Vetoed by ${n.vetoedBy ?? "a member"}`
@@ -130,6 +130,7 @@ export function ClubResults({
                           {runoff && (n.eliminated ? " · first round" : " · runoff")}
                         </>
                       )}
+                      {` · nominated by ${n.nominatedBy}`}
                     </div>
                   </div>
                   <div className="actions">

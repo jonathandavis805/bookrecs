@@ -11,6 +11,7 @@ import { statusLabel } from "./ui/StatusPicker";
 const MAX_NOMINATIONS = 3;
 const MAX_RANKED = 3;
 const PLACES = ["1st", "2nd", "3rd"];
+const ROSTER_MAX = 8;
 const pts = (n: number) => `${n} ${n === 1 ? "pt" : "pts"}`;
 
 // The nominations as covers: nominate by adding one, vote by tapping them in order.
@@ -41,6 +42,7 @@ export function ClubShelf({
   const members = data.members.filter((m) => m.status === "accepted");
   const left = MAX_NOMINATIONS - data.nominations.filter((n) => n.user_id === userId).length;
   const ballotFull = ballot.length >= MAX_RANKED;
+  const nominators = new Set(data.nominations.map((n) => n.user_id)).size;
   // Nomination order, which holds still while you rank; books out of the running sink.
   const out = (n: ClubNomination) => n.vetoed_by != null || !!n.eliminated;
   const sorted = [
@@ -95,7 +97,7 @@ export function ClubShelf({
                 )}
               </span>
               <span className="shelf-title">{n.title}</span>
-              <span className="shelf-by">
+              <span className="shelf-by" title={n.nominatedBy}>
                 {vetoed ? `Vetoed by ${n.vetoedBy ?? "a member"}` : n.eliminated ? "Not in the runoff" : n.nominatedBy}
               </span>
             </>
@@ -174,7 +176,7 @@ export function ClubShelf({
         <span className="muted">
           {voting
             ? `${data.votedCount} of ${members.length} voted · 1st is ${pts(3)}, 2nd ${pts(2)}, 3rd ${pts(1)}`
-            : `${new Set(data.nominations.map((n) => n.user_id)).size} of ${members.length} have nominated`}
+            : `${nominators} of ${members.length} ${nominators === 1 ? "has" : "have"} nominated`}
         </span>
       </div>
 
@@ -195,9 +197,12 @@ export function ClubShelf({
 
 // Everyone in the club, filled in once they've nominated.
 function Roster({ members, done }: { members: ClubDetailData["members"]; done: Set<number> }) {
+  // Those who've nominated come first, so the faces cut off are the ones still waiting.
+  const sorted = [...members].sort((a, b) => Number(done.has(b.user_id)) - Number(done.has(a.user_id)));
+  const rest = sorted.slice(ROSTER_MAX);
   return (
     <ul className="roster">
-      {members.map((m) => (
+      {sorted.slice(0, ROSTER_MAX).map((m) => (
         <li
           key={m.user_id}
           className={done.has(m.user_id) ? "done" : ""}
@@ -206,6 +211,11 @@ function Roster({ members, done }: { members: ClubDetailData["members"]; done: S
           {m.username[0].toUpperCase()}
         </li>
       ))}
+      {rest.length > 0 && (
+        <li className="more-members" title={rest.map((m) => m.username).join(", ")}>
+          +{rest.length}
+        </li>
+      )}
     </ul>
   );
 }
@@ -250,6 +260,7 @@ function NominateSheet({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search your lists or Open Library…"
+            enterKeyHint="search"
           />
           {searching && <span className="searching-indicator">Searching…</span>}
         </div>

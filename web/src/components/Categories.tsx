@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { type Category, errorMessage } from "../api";
+import { usePending } from "../usePending";
 
 interface BarProps {
   categories: Category[];
@@ -22,6 +23,7 @@ export function CategoryBar({ categories, selected, onSelect, edit, children }: 
   const [mode, setMode] = useState<"new" | "rename" | "delete" | "add" | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const { busy, run: once } = usePending();
   const current = categories.find((c) => c.id === selected);
 
   function enter(next: typeof mode, value = "") {
@@ -30,14 +32,16 @@ export function CategoryBar({ categories, selected, onSelect, edit, children }: 
     setError("");
   }
 
-  async function run(action: () => Promise<void>, next: typeof mode = null) {
-    setError("");
-    try {
-      await action();
-      enter(next);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+  function run(action: () => Promise<void>, next: typeof mode = null) {
+    return once("edit", async () => {
+      setError("");
+      try {
+        await action();
+        enter(next);
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    });
   }
 
   function submit(e: FormEvent) {
@@ -93,8 +97,13 @@ export function CategoryBar({ categories, selected, onSelect, edit, children }: 
       {edit && current && mode === "delete" && (
         <div className="category-actions">
           <span className="muted">Delete “{current.name}”? Its books stay on your lists.</span>
-          <button type="button" className="link danger" onClick={() => run(() => edit.remove(current.id))}>
-            Delete
+          <button
+            type="button"
+            className="link danger"
+            disabled={!!busy("edit")}
+            onClick={() => run(() => edit.remove(current.id))}
+          >
+            {busy("edit") ? "Deleting…" : "Delete"}
           </button>
           <button type="button" className="link" onClick={() => enter(null)}>
             Cancel
@@ -113,8 +122,8 @@ export function CategoryBar({ categories, selected, onSelect, edit, children }: 
           <button type="button" className="btn-sm" onClick={() => enter(null)}>
             Cancel
           </button>
-          <button type="submit" className="btn-primary btn-sm" disabled={!text.trim()}>
-            {mode === "new" ? "Add" : "Save"}
+          <button type="submit" className="btn-primary btn-sm" disabled={!text.trim() || !!busy("edit")}>
+            {busy("edit") ? "Saving…" : mode === "new" ? "Add" : "Save"}
           </button>
         </form>
       )}
