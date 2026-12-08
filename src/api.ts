@@ -1,5 +1,6 @@
 import * as auth from "./auth";
 import * as core from "./core";
+import { searchVolumes } from "./googlebooks";
 import { isLatin, normalizeTitle, searchBooks } from "./ol";
 import * as ratelimit from "./ratelimit";
 
@@ -116,13 +117,15 @@ async function handleBookSearch(db: D1Database, user: core.User, url: URL): Prom
   const q = (url.searchParams.get("q") ?? "").trim();
   if (!q) return json({ results: [] });
   // mine=1 (club nomination search) also surfaces the user's own books
-  // from their reading/wishlist/read lists, ahead of Open Library hits.
+  // from their reading/wishlist/read lists, ahead of search hits.
   const mine = url.searchParams.get("mine") === "1" ? await core.searchMyBooks(db, user.id, q) : [];
   const mineKeys = new Set(mine.map((m) => m.key));
   const mineTitles = new Set(mine.map((m) => normalizeTitle(m.title)));
   const mineResults = mine.map(({ list, ...m }) => ({ ...m, added: true, mine: list }));
   try {
-    const results = await searchBooks(q);
+    // Google Books first; Open Library when its quota is spent or it finds nothing.
+    const fromGoogle = await searchVolumes(q).catch(() => []);
+    const results = fromGoogle.length > 0 ? await core.withSavedBookKeys(db, fromGoogle) : await searchBooks(q);
     const status = await core.viewerOwnership(db, user.id);
     const existing = await core.getExistingBookKeys(
       db,
@@ -141,9 +144,9 @@ async function handleBookSearch(db: D1Database, user: core.User, url: URL): Prom
       .map((r) => ({ ...r, added: existing.has(r.key), mine: status(existing.get(r.key) ?? 0) }));
     return json({ results: [...mineResults, ...olResults] });
   } catch (e) {
-    // Open Library is down, but the user's own matches are still useful.
+    // Both providers are down, but the user's own matches are still useful.
     if (mineResults.length > 0) return json({ results: mineResults });
-    return json({ error: "Open Library is unavailable right now", detail: String(e) }, 502);
+    return json({ error: "Book search is unavailable right now", detail: String(e) }, 502);
   }
 }
 

@@ -39,7 +39,8 @@ const manualBody = (a: Args) => ({ title: a.title, author: a.author, year: a.yea
 const tools: Tool[] = [
   {
     name: "search_books",
-    description: "Search Open Library by title, author or keywords. Results carry an ol_key for the add tools.",
+    description:
+      "Search books (Google Books, falling back to Open Library) by title, author or keywords. Results carry a key to pass as ol_key to the add tools.",
     properties: { query: str() },
     required: ["query"],
     request: (a) => ["GET", `/api/books/search?q=${seg(a.query)}`],
@@ -52,9 +53,9 @@ const tools: Tool[] = [
   },
   {
     name: "add_book",
-    description: "Add an Open Library book to the user's read list.",
+    description: "Add a book from search_books to the user's read list.",
     properties: {
-      ol_key: str("Open Library work key, e.g. /works/OL123W"),
+      ol_key: str("Book key from search_books, e.g. /works/OL123W or gb:abc123"),
       review: str(),
       rank,
       public: isPublic,

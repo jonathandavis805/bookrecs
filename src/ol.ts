@@ -51,10 +51,32 @@ interface WikidataJson {
   entities?: Record<string, { labels?: Record<string, { value?: string }> }>;
 }
 
+const RETRY_DELAYS_MS = [250, 750];
+const ATTEMPT_TIMEOUT_MS = 6000;
+
+class HttpError extends Error {
+  constructor(readonly status: number) {
+    super(`Open Library responded ${status}`);
+  }
+}
+
+// Open Library's gateway returns 502/503 or hangs under load, and a retry a
+// moment later usually succeeds. 4xx other than 429 are real answers.
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
-  if (!res.ok) throw new Error(`Open Library responded ${res.status}`);
-  return (await res.json()) as T;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new HttpError(res.status);
+      return (await res.json()) as T;
+    } catch (e) {
+      const permanent = e instanceof HttpError && e.status < 500 && e.status !== 429;
+      if (permanent || attempt >= RETRY_DELAYS_MS.length) throw e;
+      await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+    }
+  }
 }
 
 const yearFrom = (date?: string) => {

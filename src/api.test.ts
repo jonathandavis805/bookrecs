@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleApi } from "./api";
+import { setGoogleBooksKey } from "./googlebooks";
 import { createTestDb } from "./test/d1";
 
 let db: D1Database;
@@ -609,5 +610,97 @@ describe("notifications", () => {
     const after = (await alice.post("/api/notifications/seen")).data;
     expect(after.unreadCount).toBe(1);
     expect(after.notifications[0]).toMatchObject({ type: "friend_request", actionable: true });
+  });
+});
+
+describe("Google Books search", () => {
+  const realFetch = globalThis.fetch;
+  const volume = (id: string, title: string, author: string) => ({
+    id,
+    volumeInfo: { title, authors: [author], publishedDate: "2003-11-04" },
+  });
+  const work = {
+    title: "A Psalm for the Wild-Built",
+    authors: [{ author: { key: "/authors/OL1A" } }],
+    first_publish_date: "2021",
+  };
+
+  function stubFetch({ google, openLibrary }: { google: "ok" | "quota"; openLibrary: boolean }) {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/")) {
+        if (google === "quota") return new Response("Quota exceeded", { status: 429 });
+        if (url.includes("/volumes/")) {
+          return Response.json(volume("XgT6DwAAQBAJ", "A Psalm for the Wild-Built", "Becky Chambers"));
+        }
+        return Response.json({
+          items: [
+            volume("BZvXZ1au0VcC", "Brothers Karamazov", "Fyodor Dostoevsky"),
+            volume("LNyEDwAAQBAJ", "The Brothers Karamazov: A Novel", "Fyodor Dostoyevsky"),
+            volume("XgT6DwAAQBAJ", "A Psalm for the Wild-Built", "Becky Chambers"),
+            volume("SUMMARY0001", "Summary of The Brothers Karamazov", "Quick Reads"),
+            volume("BIBLE000001", "Holy Bible", "Various"),
+          ],
+        });
+      }
+      if (!openLibrary) return new Response("Bad gateway", { status: 502 });
+      if (url.includes("/search.json")) {
+        return Response.json({ docs: [{ key: "/works/OL166894W", title: "The Brothers Karamazov" }] });
+      }
+      if (url.includes("/authors/")) return Response.json({ name: "Becky Chambers" });
+      return Response.json(work);
+    }) as typeof fetch;
+  }
+
+  beforeEach(() => setGoogleBooksKey("test-key"));
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    setGoogleBooksKey(undefined);
+  });
+
+  test("search uses Google Books, shows each book once and drops unrelated or derivative titles", async () => {
+    stubFetch({ google: "ok", openLibrary: false });
+    const alice = await signup("alice");
+    const { status, data } = await alice.get("/api/books/search?q=karamazov");
+    expect(status).toBe(200);
+    expect(data.results.map((r: { key: string }) => r.key)).toEqual(["gb:BZvXZ1au0VcC"]);
+  });
+
+  test("search falls back to Open Library when the Google quota is spent", async () => {
+    stubFetch({ google: "quota", openLibrary: true });
+    const alice = await signup("alice");
+    const { data } = await alice.get("/api/books/search?q=karamazov");
+    expect(data.results).toMatchObject([{ key: "/works/OL166894W", title: "The Brothers Karamazov" }]);
+  });
+
+  test("a Google Books result for a saved book carries the saved book's key", async () => {
+    const alice = await signup("alice");
+    stubFetch({ google: "quota", openLibrary: true });
+    const saved = await alice.post("/api/me/status", { ol_key: "/works/OL22561871W", status: "wish" });
+
+    stubFetch({ google: "ok", openLibrary: false });
+    const { data } = await alice.get("/api/books/search?q=psalm");
+    expect(data.results.find((r: { title: string }) => r.title === "A Psalm for the Wild-Built")).toMatchObject({
+      key: saved.data.book.ol_key,
+      added: true,
+      mine: "wish",
+    });
+  });
+
+  test("a Google Books book becomes the Open Library work when that is added later", async () => {
+    const alice = await signup("alice");
+    const bob = await signup("bob");
+    stubFetch({ google: "ok", openLibrary: false });
+    const gb = await alice.post("/api/me/status", { ol_key: "gb:XgT6DwAAQBAJ", status: "wish" });
+    expect(gb.data.book.ol_key).toBe("gb:XgT6DwAAQBAJ");
+
+    stubFetch({ google: "quota", openLibrary: true });
+    const ol = await bob.post("/api/me/status", { ol_key: "/works/OL22561871W", status: "wish" });
+    expect(ol.data.book).toMatchObject({
+      id: gb.data.book.id,
+      ol_key: "/works/OL22561871W",
+      title: "A Psalm for the Wild-Built",
+      first_publish_year: 2021,
+    });
   });
 });
