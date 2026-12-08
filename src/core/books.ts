@@ -50,21 +50,46 @@ export async function getExistingBookKeys(db: D1Database, keys: string[]): Promi
   return new Map(rows.map((r) => [r.ol_key, r.id]));
 }
 
-async function findSameBook(db: D1Database, title: string, author: string, keyPattern: string) {
-  // Split on punctuation rather than using titleKey, which joins "Wild-Built"
-  // into "wildbuilt" and would then miss the stored title in LIKE.
-  const longestWord = title
+// A word to prefilter candidate titles with in LIKE. Split on punctuation
+// rather than using titleKey, which joins "Wild-Built" into "wildbuilt".
+const longestWord = (title: string) =>
+  title
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .reduce((a, b) => (b.length > a.length ? b : a), "");
-  if (!longestWord) return null;
+
+const isSame = (row: BookRow, book: { title: string; author: string }) =>
+  sameBook({ title: row.title, author: row.author ?? "" }, book);
+
+async function findSameBook(db: D1Database, title: string, author: string, keyPattern: string) {
+  const word = longestWord(title);
+  if (!word) return null;
   const candidates = await queryAll<BookRow>(
     db,
     "SELECT * FROM books WHERE manual = 0 AND ol_key LIKE ? AND title LIKE ?",
     keyPattern,
-    `%${longestWord}%`,
+    `%${word}%`,
   );
-  return candidates.find((b) => sameBook({ title: b.title, author: b.author ?? "" }, { title, author })) ?? null;
+  return candidates.find((b) => isSame(b, { title, author })) ?? null;
+}
+
+// Google Books results carry edition ids, so a book already saved under its
+// Open Library key would show as new. Point such results at the saved book.
+export async function withSavedBookKeys<T extends { key: string; title: string; author: string }>(
+  db: D1Database,
+  hits: T[],
+): Promise<T[]> {
+  const words = [...new Set(hits.map((h) => longestWord(h.title)).filter(Boolean))];
+  if (words.length === 0) return hits;
+  const rows = await queryAll<BookRow>(
+    db,
+    `SELECT * FROM books WHERE manual = 0 AND (${words.map(() => "title LIKE ?").join(" OR ")})`,
+    ...words.map((w) => `%${w}%`),
+  );
+  return hits.map((h) => {
+    const saved = rows.find((r) => isSame(r, h));
+    return saved ? { ...h, key: saved.ol_key } : h;
+  });
 }
 
 async function getOrCreateByOlKey(db: D1Database, olKey: string, yearHint?: number): Promise<BookRow | null> {
@@ -140,7 +165,7 @@ export async function resolveBook(db: D1Database, ref: BookRef): Promise<Result<
   }
   if (!ref.olKey) return fail("ol_key or book_id is required");
   const book = await getOrCreateByOlKey(db, ref.olKey, ref.year);
-  return book ? { ok: true, book } : fail("Could not load book from Open Library");
+  return book ? { ok: true, book } : fail("Could not load book details");
 }
 
 export interface MyBookHit {

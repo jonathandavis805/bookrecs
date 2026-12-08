@@ -1,7 +1,7 @@
 import { sameBook } from "./match";
 import type { OLHit, OLWork } from "./ol";
 
-// Fallback for when Open Library is down. Books from here are stored under
+// Primary search provider, with Open Library as the fallback. Books from here are stored under
 // "gb:<volumeId>" keys so they can be told apart from Open Library works.
 
 const API = "https://www.googleapis.com/books/v1/volumes";
