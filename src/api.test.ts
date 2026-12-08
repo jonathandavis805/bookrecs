@@ -620,16 +620,16 @@ describe("Google Books fallback", () => {
     volumeInfo: { title, authors: [author], publishedDate: "2003-11-04" },
   });
   const work = {
-    title: "The Brothers Karamazov",
+    title: "A Psalm for the Wild-Built",
     authors: [{ author: { key: "/authors/OL1A" } }],
-    first_publish_date: "1880",
+    first_publish_date: "2021",
   };
 
   function stubFetch(openLibraryUp: boolean) {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("https://www.googleapis.com/books/v1/volumes/")) {
-        return Response.json(volume("BZvXZ1au0VcC", "Brothers Karamazov", "Fyodor Dostoevsky"));
+        return Response.json(volume("XgT6DwAAQBAJ", "A Psalm for the Wild-Built", "Becky Chambers"));
       }
       if (url.startsWith("https://www.googleapis.com/")) {
         return Response.json({
@@ -640,7 +640,7 @@ describe("Google Books fallback", () => {
         });
       }
       if (!openLibraryUp) return new Response("Bad gateway", { status: 502 });
-      if (url.includes("/authors/")) return Response.json({ name: "Fyodor Dostoevsky" });
+      if (url.includes("/authors/")) return Response.json({ name: "Becky Chambers" });
       return Response.json(work);
     }) as typeof fetch;
   }
@@ -663,16 +663,16 @@ describe("Google Books fallback", () => {
     const alice = await signup("alice");
     const bob = await signup("bob");
     stubFetch(false);
-    const gb = await alice.post("/api/me/status", { ol_key: "gb:BZvXZ1au0VcC", status: "wish" });
-    expect(gb.data.book.ol_key).toBe("gb:BZvXZ1au0VcC");
+    const gb = await alice.post("/api/me/status", { ol_key: "gb:XgT6DwAAQBAJ", status: "wish" });
+    expect(gb.data.book.ol_key).toBe("gb:XgT6DwAAQBAJ");
 
     stubFetch(true);
-    const ol = await bob.post("/api/me/status", { ol_key: "/works/OL166894W", status: "wish" });
+    const ol = await bob.post("/api/me/status", { ol_key: "/works/OL22561871W", status: "wish" });
     expect(ol.data.book).toMatchObject({
       id: gb.data.book.id,
-      ol_key: "/works/OL166894W",
-      title: "The Brothers Karamazov",
-      first_publish_year: 1880,
+      ol_key: "/works/OL22561871W",
+      title: "A Psalm for the Wild-Built",
+      first_publish_year: 2021,
     });
   });
 });

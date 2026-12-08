@@ -1,6 +1,6 @@
 import { execute, queryAll, queryOne } from "../db";
 import { fetchVolume, GB_PREFIX } from "../googlebooks";
-import { sameBook, titleKey } from "../match";
+import { sameBook } from "../match";
 import { fetchSynopsis, fetchWork } from "../ol";
 import { FRIEND_IDS } from "./friends";
 import { fail, notFound, type Result } from "./result";
@@ -51,8 +51,11 @@ export async function getExistingBookKeys(db: D1Database, keys: string[]): Promi
 }
 
 async function findSameBook(db: D1Database, title: string, author: string, keyPattern: string) {
-  const longestWord = titleKey(title)
-    .split(" ")
+  // Split on punctuation rather than using titleKey, which joins "Wild-Built"
+  // into "wildbuilt" and would then miss the stored title in LIKE.
+  const longestWord = title
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
     .reduce((a, b) => (b.length > a.length ? b : a), "");
   if (!longestWord) return null;
   const candidates = await queryAll<BookRow>(

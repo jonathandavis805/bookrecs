@@ -4,7 +4,7 @@ import { normalizeTitle } from "./ol";
 // A Novel" by "Fyodor Dostoyevsky" is the same book as "Brothers Karamazov"
 // by "Fyodor Dostoevsky".
 
-export function titleKey(title: string): string {
+function titleKey(title: string): string {
   // Subtitles, and sellers' "Title by Author" listings.
   const main = title.split(/[:(]|\s+by\s+/i)[0] || title;
   return normalizeTitle(main.normalize("NFKD").replace(/[̀-ͯ]/g, ""))
