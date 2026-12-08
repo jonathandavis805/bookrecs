@@ -638,6 +638,8 @@ describe("Google Books search", () => {
             volume("BZvXZ1au0VcC", "Brothers Karamazov", "Fyodor Dostoevsky"),
             volume("LNyEDwAAQBAJ", "The Brothers Karamazov: A Novel", "Fyodor Dostoyevsky"),
             volume("XgT6DwAAQBAJ", "A Psalm for the Wild-Built", "Becky Chambers"),
+            volume("SUMMARY0001", "Summary of The Brothers Karamazov", "Quick Reads"),
+            volume("BIBLE000001", "Holy Bible", "Various"),
           ],
         });
       }
@@ -656,12 +658,12 @@ describe("Google Books search", () => {
     setGoogleBooksKey(undefined);
   });
 
-  test("search uses Google Books and shows each book once", async () => {
+  test("search uses Google Books, shows each book once and drops unrelated or derivative titles", async () => {
     stubFetch({ google: "ok", openLibrary: false });
     const alice = await signup("alice");
     const { status, data } = await alice.get("/api/books/search?q=karamazov");
     expect(status).toBe(200);
-    expect(data.results.map((r: { key: string }) => r.key)).toEqual(["gb:BZvXZ1au0VcC", "gb:XgT6DwAAQBAJ"]);
+    expect(data.results.map((r: { key: string }) => r.key)).toEqual(["gb:BZvXZ1au0VcC"]);
   });
 
   test("search falls back to Open Library when the Google quota is spent", async () => {
