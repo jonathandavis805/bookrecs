@@ -1,5 +1,6 @@
 import * as auth from "./auth";
 import * as core from "./core";
+import { searchVolumes } from "./googlebooks";
 import { isLatin, normalizeTitle, searchBooks } from "./ol";
 import * as ratelimit from "./ratelimit";
 
@@ -122,7 +123,7 @@ async function handleBookSearch(db: D1Database, user: core.User, url: URL): Prom
   const mineTitles = new Set(mine.map((m) => normalizeTitle(m.title)));
   const mineResults = mine.map(({ list, ...m }) => ({ ...m, added: true, mine: list }));
   try {
-    const results = await searchBooks(q);
+    const results = await searchBooks(q).catch((e) => searchVolumes(q).catch(() => Promise.reject(e)));
     const status = await core.viewerOwnership(db, user.id);
     const existing = await core.getExistingBookKeys(
       db,
@@ -141,9 +142,9 @@ async function handleBookSearch(db: D1Database, user: core.User, url: URL): Prom
       .map((r) => ({ ...r, added: existing.has(r.key), mine: status(existing.get(r.key) ?? 0) }));
     return json({ results: [...mineResults, ...olResults] });
   } catch (e) {
-    // Open Library is down, but the user's own matches are still useful.
+    // Both providers are down, but the user's own matches are still useful.
     if (mineResults.length > 0) return json({ results: mineResults });
-    return json({ error: "Open Library is unavailable right now", detail: String(e) }, 502);
+    return json({ error: "Book search is unavailable right now", detail: String(e) }, 502);
   }
 }
 

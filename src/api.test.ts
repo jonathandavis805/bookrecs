@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleApi } from "./api";
+import { setGoogleBooksKey } from "./googlebooks";
 import { createTestDb } from "./test/d1";
 
 let db: D1Database;
@@ -609,5 +610,69 @@ describe("notifications", () => {
     const after = (await alice.post("/api/notifications/seen")).data;
     expect(after.unreadCount).toBe(1);
     expect(after.notifications[0]).toMatchObject({ type: "friend_request", actionable: true });
+  });
+});
+
+describe("Google Books fallback", () => {
+  const realFetch = globalThis.fetch;
+  const volume = (id: string, title: string, author: string) => ({
+    id,
+    volumeInfo: { title, authors: [author], publishedDate: "2003-11-04" },
+  });
+  const work = {
+    title: "The Brothers Karamazov",
+    authors: [{ author: { key: "/authors/OL1A" } }],
+    first_publish_date: "1880",
+  };
+
+  function stubFetch(openLibraryUp: boolean) {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("https://www.googleapis.com/books/v1/volumes/")) {
+        return Response.json(volume("BZvXZ1au0VcC", "Brothers Karamazov", "Fyodor Dostoevsky"));
+      }
+      if (url.startsWith("https://www.googleapis.com/")) {
+        return Response.json({
+          items: [
+            volume("BZvXZ1au0VcC", "Brothers Karamazov", "Fyodor Dostoevsky"),
+            volume("LNyEDwAAQBAJ", "The Brothers Karamazov: A Novel", "Fyodor Dostoyevsky"),
+          ],
+        });
+      }
+      if (!openLibraryUp) return new Response("Bad gateway", { status: 502 });
+      if (url.includes("/authors/")) return Response.json({ name: "Fyodor Dostoevsky" });
+      return Response.json(work);
+    }) as typeof fetch;
+  }
+
+  beforeEach(() => setGoogleBooksKey("test-key"));
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    setGoogleBooksKey(undefined);
+  });
+
+  test("search falls back to Google Books and shows each book once", async () => {
+    stubFetch(false);
+    const alice = await signup("alice");
+    const { status, data } = await alice.get("/api/books/search?q=karamazov");
+    expect(status).toBe(200);
+    expect(data.results).toMatchObject([{ key: "gb:BZvXZ1au0VcC", title: "Brothers Karamazov" }]);
+  });
+
+  test("a Google Books book becomes the Open Library work when that is added later", async () => {
+    const alice = await signup("alice");
+    const bob = await signup("bob");
+    stubFetch(false);
+    const gb = await alice.post("/api/me/status", { ol_key: "gb:BZvXZ1au0VcC", status: "wish" });
+    expect(gb.data.book.ol_key).toBe("gb:BZvXZ1au0VcC");
+
+    stubFetch(true);
+    const ol = await bob.post("/api/me/status", { ol_key: "/works/OL166894W", status: "wish" });
+    expect(ol.data.book).toMatchObject({
+      id: gb.data.book.id,
+      ol_key: "/works/OL166894W",
+      title: "The Brothers Karamazov",
+      first_publish_year: 1880,
+    });
   });
 });

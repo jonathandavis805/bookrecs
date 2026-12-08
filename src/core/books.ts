@@ -1,4 +1,6 @@
 import { execute, queryAll, queryOne } from "../db";
+import { fetchVolume, GB_PREFIX } from "../googlebooks";
+import { sameBook, titleKey } from "../match";
 import { fetchSynopsis, fetchWork } from "../ol";
 import { FRIEND_IDS } from "./friends";
 import { fail, notFound, type Result } from "./result";
@@ -48,6 +50,20 @@ export async function getExistingBookKeys(db: D1Database, keys: string[]): Promi
   return new Map(rows.map((r) => [r.ol_key, r.id]));
 }
 
+async function findSameBook(db: D1Database, title: string, author: string, keyPattern: string) {
+  const longestWord = titleKey(title)
+    .split(" ")
+    .reduce((a, b) => (b.length > a.length ? b : a), "");
+  if (!longestWord) return null;
+  const candidates = await queryAll<BookRow>(
+    db,
+    "SELECT * FROM books WHERE manual = 0 AND ol_key LIKE ? AND title LIKE ?",
+    keyPattern,
+    `%${longestWord}%`,
+  );
+  return candidates.find((b) => sameBook({ title: b.title, author: b.author ?? "" }, { title, author })) ?? null;
+}
+
 async function getOrCreateByOlKey(db: D1Database, olKey: string, yearHint?: number): Promise<BookRow | null> {
   const existing = await queryOne<BookRow>(db, "SELECT * FROM books WHERE ol_key = ?", olKey);
   if (existing) {
@@ -59,8 +75,30 @@ async function getOrCreateByOlKey(db: D1Database, olKey: string, yearHint?: numb
       existing.id,
     );
   }
-  const w = await fetchWork(olKey);
+  const fromGoogle = olKey.startsWith(GB_PREFIX);
+  const w = fromGoogle ? await fetchVolume(olKey) : await fetchWork(olKey);
   if (!w) return null;
+
+  // A book added from Google Books while Open Library was down may come back
+  // from Open Library later. Keep one row, and move it to the Open Library key.
+  const twin = await findSameBook(db, w.title, w.author, fromGoogle ? "%" : `${GB_PREFIX}%`);
+  if (twin && fromGoogle) return twin;
+  if (twin) {
+    return await queryOne<BookRow>(
+      db,
+      `UPDATE books SET ol_key = ?, title = ?, author = COALESCE(?, author), cover_url = COALESCE(?, cover_url),
+         first_publish_year = COALESCE(?, first_publish_year), synopsis = COALESCE(synopsis, ?)
+       WHERE id = ? RETURNING *`,
+      w.key,
+      w.title,
+      w.author || null,
+      w.coverUrl || null,
+      yearHint ?? w.year ?? null,
+      w.synopsis ?? null,
+      twin.id,
+    );
+  }
+
   return await queryOne<BookRow>(
     db,
     "INSERT INTO books (ol_key, title, author, cover_url, first_publish_year, synopsis) VALUES (?, ?, ?, ?, ?, ?) RETURNING *",
@@ -224,7 +262,7 @@ export async function getBookDetail(db: D1Database, viewerId: number, bookId: nu
 export async function backfillSynopses(db: D1Database): Promise<{ updated: number; failed: number }> {
   const books = await queryAll<{ id: number; ol_key: string }>(
     db,
-    "SELECT id, ol_key FROM books WHERE synopsis IS NULL AND manual = 0",
+    "SELECT id, ol_key FROM books WHERE synopsis IS NULL AND manual = 0 AND ol_key NOT LIKE 'gb:%'",
   );
   let updated = 0;
   let failed = 0;
