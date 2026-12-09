@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleApi } from "./api";
+import * as core from "./core";
 import { setGoogleBooksKey } from "./googlebooks";
 import { createTestDb } from "./test/d1";
 
@@ -610,6 +611,12 @@ describe("notifications", () => {
     const after = (await alice.post("/api/notifications/seen")).data;
     expect(after.unreadCount).toBe(1);
     expect(after.notifications[0]).toMatchObject({ type: "friend_request", actionable: true });
+  });
+
+  test("opening the panel clears more unread notifications than D1 allows bound variables", async () => {
+    const alice = await signup("alice");
+    for (let i = 0; i < 150; i++) await core.createNotification(db, alice.id, "friend_accepted", `user${i} accepted`);
+    expect((await alice.post("/api/notifications/seen")).data.unreadCount).toBe(0);
   });
 });
 
