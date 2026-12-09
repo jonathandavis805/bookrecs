@@ -583,6 +583,74 @@ describe("clubs", () => {
     ]);
   });
 
+  test("the club moves on by itself 30s after everyone has fully taken part", async () => {
+    const { alice, bob, carol, clubId } = await clubWithMembers();
+    const expire = () => execute(db, "UPDATE clubs SET advance_at = advance_at - 30 WHERE id = ?", clubId);
+    const club = async () => (await alice.get(`/api/clubs/${clubId}`)).data.club;
+    let n = 0;
+    for (const u of [alice, bob, carol]) {
+      for (let i = 0; i < 3; i++) {
+        const id = (await alice.post("/api/books/manual", manual(`B${n++}`))).data.book.id;
+        await u.post(`/api/clubs/${clubId}/nominate`, { book_id: id });
+      }
+    }
+    expect((await club()).advanceIn).toBeGreaterThan(25);
+
+    // Withdrawing cancels the countdown; nominating again restarts it.
+    const mine = (await nominations(bob, clubId)).find((x) => x.title === "B3");
+    await bob.del(`/api/clubs/${clubId}/nominations/${mine?.id}`);
+    expect((await club()).advanceIn).toBeNull();
+    const again = (await alice.post("/api/books/manual", manual("B3"))).data.book.id;
+    await bob.post(`/api/clubs/${clubId}/nominate`, { book_id: again });
+    await expire();
+    expect(await club()).toMatchObject({ stage: "voting", advanceIn: null });
+    const { data } = await bob.get("/api/notifications");
+    expect(JSON.stringify(data)).toContain("Voting is open");
+
+    const [a, b, c] = (await nominations(alice, clubId)).map((x) => x.id);
+    await vote(alice, clubId, a, b, c);
+    await vote(bob, clubId, b, a, c);
+    await vote(carol, clubId, a, b);
+    expect((await club()).advanceIn).toBeNull();
+    await vote(carol, clubId, a, b, c);
+    await expire();
+    expect((await club()).currentPick.title).toBe("B0");
+  });
+
+  test("resetting to nominations holds a full slate until something is removed", async () => {
+    const { alice, bob, carol, clubId } = await clubWithMembers();
+    const club = async () => (await alice.get(`/api/clubs/${clubId}`)).data.club;
+    let n = 0;
+    for (const u of [alice, bob, carol]) {
+      for (let i = 0; i < 3; i++) {
+        const id = (await alice.post("/api/books/manual", manual(`B${n++}`))).data.book.id;
+        await u.post(`/api/clubs/${clubId}/nominate`, { book_id: id });
+      }
+    }
+    await alice.post(`/api/clubs/${clubId}/start-voting`);
+    await alice.post(`/api/clubs/${clubId}/back-to-nominations`);
+    expect(await club()).toMatchObject({ stage: "nominating", advanceIn: null });
+
+    const [first] = await nominations(alice, clubId);
+    await alice.del(`/api/clubs/${clubId}/nominations/${first.id}`);
+    expect((await club()).advanceIn).toBeNull();
+    const again = (await alice.post("/api/books/manual", manual("B0"))).data.book.id;
+    await alice.post(`/api/clubs/${clubId}/nominate`, { book_id: again });
+    expect((await club()).advanceIn).toBeGreaterThan(25);
+  });
+
+  test("a tie when everyone has voted goes to a runoff by itself", async () => {
+    const { alice, bob, carol, clubId, books } = await clubWithMembers();
+    for (const id of books.slice(0, 2)) await alice.post(`/api/clubs/${clubId}/nominate`, { book_id: id });
+    await alice.post(`/api/clubs/${clubId}/start-voting`);
+    const [x, y] = (await nominations(alice, clubId)).map((n) => n.id);
+    await bob.post(`/api/clubs/${clubId}/leave`);
+    await vote(alice, clubId, x, y);
+    await vote(carol, clubId, y, x);
+    await execute(db, "UPDATE clubs SET advance_at = advance_at - 30 WHERE id = ?", clubId);
+    expect((await alice.get(`/api/clubs/${clubId}`)).data.club).toMatchObject({ stage: "runoff", votedCount: 0 });
+  });
+
   test("non-members can't see a club; a missing club is 404", async () => {
     const { clubId } = await clubWithMembers();
     const dave = await signup("dave");

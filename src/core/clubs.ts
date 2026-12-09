@@ -1,4 +1,4 @@
-import { execute, queryAll, queryOne } from "../db";
+import { execute, now, queryAll, queryOne } from "../db";
 import { type BookRef, resolveBook } from "./books";
 import { isFriend } from "./friends";
 import { type MineStatus, viewerOwnership } from "./lists";
@@ -15,6 +15,7 @@ export interface ClubRow {
   description: string | null;
   creator_id: number;
   stage: ClubStage;
+  advance_at: number | null;
   created_at: number;
 }
 
@@ -99,6 +100,8 @@ export interface ClubDetail {
   // How many members have voted; the votes themselves stay hidden until the round closes.
   votedCount: number;
   myVetoUsed: boolean;
+  // Seconds until the club moves on by itself, now that everyone has taken part.
+  advanceIn: number | null;
   currentPick: (ClubPickRow & { mine: MineStatus }) | null;
   pastPicks: ClubPickRow[];
 }
@@ -119,6 +122,9 @@ const IN_PLAY = "SELECT id FROM club_nominations WHERE club_id = ?1 AND pick_id 
 
 const MAX_NOMINATIONS = 3;
 const MAX_RANKED = 3;
+const ADVANCE_DELAY = 30;
+// advance_at value that holds the club until someone backs out or the owner moves it on.
+const HELD = 0;
 
 export async function getClubMembership(db: D1Database, clubId: number, userId: number): Promise<Membership | null> {
   return await queryOne<Membership>(
@@ -305,6 +311,16 @@ export async function listClubsForUser(
   db: D1Database,
   userId: number,
 ): Promise<{ clubs: ClubSummary[]; invites: ClubInviteSummary[] }> {
+  const due = await queryAll<ClubRow>(
+    db,
+    `SELECT c.* FROM clubs c JOIN club_members m ON m.club_id = c.id
+     WHERE m.user_id = ? AND m.status = 'accepted' AND c.advance_at > ? AND c.advance_at <= ?`,
+    userId,
+    HELD,
+    now(),
+  );
+  for (const club of due) await settleStage(db, club);
+
   const clubs = await queryAll<Omit<ClubSummary, "currentPick">>(
     db,
     `SELECT c.id, c.name, c.description, c.stage, c.created_at, m.role,
@@ -342,7 +358,8 @@ export async function listClubsForUser(
 export async function getClub(db: D1Database, userId: number, clubId: number): Promise<Result<{ club: ClubDetail }>> {
   const r = await loadClub(db, userId, clubId, "member");
   if (!r.ok) return r;
-  const { club, membership } = r;
+  const { membership } = r;
+  const club = await settleStage(db, r.club);
 
   const members = await queryAll<ClubMemberRow>(
     db,
@@ -383,6 +400,7 @@ export async function getClub(db: D1Database, userId: number, clubId: number): P
       myBallot: votes.filter((v) => v.user_id === userId).map((v) => v.nomination_id),
       votedCount: new Set(votes.map((v) => v.user_id)).size,
       myVetoUsed: nominations.some((n) => n.vetoed_by === userId),
+      advanceIn: club.advance_at == null || club.advance_at === HELD ? null : Math.max(0, club.advance_at - now()),
       currentPick: pick ? { ...pick, mine: mine(pick.book_id) } : null,
       pastPicks,
     },
@@ -721,19 +739,27 @@ export async function closeVote(
     };
   }
 
-  const [winner] = leaders;
+  return await pickWinner(db, r.club, userId, leaders[0]);
+}
+
+async function pickWinner(
+  db: D1Database,
+  club: ClubRow,
+  actorId: number,
+  winner: { book_id: number; title: string },
+): Promise<Result> {
   const pick = await queryOne<{ id: number }>(
     db,
     "INSERT INTO club_picks (club_id, book_id) VALUES (?, ?) RETURNING id",
-    clubId,
+    club.id,
     winner.book_id,
   );
   if (!pick) return fail("Could not close the vote");
   await db.batch([
-    db.prepare("UPDATE club_nominations SET pick_id = ? WHERE club_id = ? AND pick_id IS NULL").bind(pick.id, clubId),
-    db.prepare("UPDATE clubs SET stage = 'closed' WHERE id = ?").bind(clubId),
+    db.prepare("UPDATE club_nominations SET pick_id = ? WHERE club_id = ? AND pick_id IS NULL").bind(pick.id, club.id),
+    db.prepare("UPDATE clubs SET stage = 'closed', advance_at = NULL WHERE id = ?").bind(club.id),
   ]);
-  await notifyMembers(db, r.club, userId, "club_pick", `"${winner.title}" won the vote in "${r.club.name}"`, {
+  await notifyMembers(db, club, actorId, "club_pick", `"${winner.title}" won the vote in "${club.name}"`, {
     bookId: winner.book_id,
     bookTitle: winner.title,
   });
@@ -750,7 +776,16 @@ export async function startRunoff(db: D1Database, userId: number, clubId: number
   if (tallied.length === 0 || tallied[0].points === 0) return fail("No votes cast yet");
   const leaders = leadersOf(tallied);
   if (leaders.length === 1) return fail("There's no tie — close the vote to pick the winner");
+  await beginRunoff(db, r.club, userId, leaders);
+  return { ok: true };
+}
 
+async function beginRunoff(
+  db: D1Database,
+  club: ClubRow,
+  actorId: number,
+  leaders: { id: number; title: string }[],
+): Promise<void> {
   // The rest drop out but keep their votes for the results; the tied books
   // start over. Vetoed rows stay as they are.
   const ids = leaders.map((n) => n.id);
@@ -759,22 +794,21 @@ export async function startRunoff(db: D1Database, userId: number, clubId: number
     db,
     `UPDATE club_nominations SET eliminated = 1
      WHERE club_id = ? AND pick_id IS NULL AND vetoed_by IS NULL AND id NOT IN (${placeholders})`,
-    clubId,
+    club.id,
     ...ids,
   );
   await execute(db, `DELETE FROM club_votes WHERE nomination_id IN (${placeholders})`, ...ids);
-  await execute(db, "UPDATE clubs SET stage = 'runoff' WHERE id = ?", clubId);
+  await execute(db, "UPDATE clubs SET stage = 'runoff', advance_at = NULL WHERE id = ?", club.id);
 
   const titles = leaders.map((n) => n.title);
   await notifyMembers(
     db,
-    r.club,
-    userId,
+    club,
+    actorId,
     "club_runoff",
-    `Runoff in "${r.club.name}": ${quoted(titles, " vs ")} — vote again!`,
+    `Runoff in "${club.name}": ${quoted(titles, " vs ")} — vote again!`,
     { runoffTitles: titles },
   );
-  return { ok: true };
 }
 
 // Closed -> nominating: the owner kicks off a new cycle.
@@ -782,7 +816,7 @@ export async function openNominations(db: D1Database, userId: number, clubId: nu
   const r = await loadClub(db, userId, clubId, "owner", "start a new cycle");
   if (!r.ok) return r;
   if (r.club.stage !== "closed") return fail("A cycle is already in progress");
-  await execute(db, "UPDATE clubs SET stage = 'nominating' WHERE id = ?", clubId);
+  await execute(db, "UPDATE clubs SET stage = 'nominating', advance_at = NULL WHERE id = ?", clubId);
   await notifyMembers(
     db,
     r.club,
@@ -801,9 +835,84 @@ export async function startVoting(db: D1Database, userId: number, clubId: number
   if ((await tallyVotes(db, clubId)).length === 0) {
     return fail("Nominate at least one book before opening the vote");
   }
-  await execute(db, "UPDATE clubs SET stage = 'voting' WHERE id = ?", clubId);
-  await notifyMembers(db, r.club, userId, "club_voting_open", `Voting is open in "${r.club.name}" — cast your vote!`);
+  await openVoting(db, r.club, userId);
   return { ok: true };
+}
+
+async function openVoting(db: D1Database, club: ClubRow, actorId: number): Promise<void> {
+  await execute(db, "UPDATE clubs SET stage = 'voting', advance_at = NULL WHERE id = ?", club.id);
+  await notifyMembers(db, club, actorId, "club_voting_open", `Voting is open in "${club.name}" — cast your vote!`);
+}
+
+// ---------- Moving on once everyone has taken part ----------
+
+// Every member has used all their nominations, or ranked as many books as a
+// ballot can hold. Vetoes are optional, so they don't count.
+async function everyoneDone(db: D1Database, club: ClubRow): Promise<boolean> {
+  if (club.stage === "nominating") {
+    const row = await queryOne<{ waiting: number }>(
+      db,
+      `SELECT COUNT(*) AS waiting FROM club_members m
+       WHERE m.club_id = ?1 AND m.status = 'accepted'
+         AND (SELECT COUNT(*) FROM club_nominations n
+              WHERE n.club_id = ?1 AND n.pick_id IS NULL AND n.user_id = m.user_id) < ?2`,
+      club.id,
+      MAX_NOMINATIONS,
+    );
+    return row?.waiting === 0;
+  }
+  if (!isVoting(club)) return false;
+  const row = await queryOne<{ waiting: number; choices: number }>(
+    db,
+    `WITH choices AS (SELECT COUNT(*) AS n FROM club_nominations WHERE id IN (${IN_PLAY}) AND vetoed_by IS NULL)
+     SELECT (SELECT n FROM choices) AS choices, COUNT(*) AS waiting FROM club_members m
+     WHERE m.club_id = ?1 AND m.status = 'accepted'
+       AND (SELECT COUNT(*) FROM club_votes v WHERE v.user_id = m.user_id AND v.nomination_id IN (${IN_PLAY}))
+           < MIN(?2, (SELECT n FROM choices))`,
+    club.id,
+    MAX_RANKED,
+  );
+  return !!row && row.choices > 0 && row.waiting === 0;
+}
+
+// Runs on reads: starts the countdown once everyone is done, drops it when
+// someone backs out (which also lifts a hold), and moves the club on when it runs out. A tie, even in
+// a runoff, goes to another runoff. Returns the club as it now stands.
+async function settleStage(db: D1Database, club: ClubRow): Promise<ClubRow> {
+  const done = await everyoneDone(db, club);
+  if (!done) {
+    if (club.advance_at == null) return club;
+    await execute(db, "UPDATE clubs SET advance_at = NULL WHERE id = ?", club.id);
+  } else if (club.advance_at === HELD) {
+    return club;
+  } else if (club.advance_at == null) {
+    await execute(
+      db,
+      "UPDATE clubs SET advance_at = ? WHERE id = ? AND advance_at IS NULL",
+      now() + ADVANCE_DELAY,
+      club.id,
+    );
+  } else if (club.advance_at > now()) {
+    return club;
+  } else if (
+    // Only one of several simultaneous readers gets to move the club on.
+    await queryOne(
+      db,
+      "UPDATE clubs SET advance_at = NULL WHERE id = ? AND advance_at = ? RETURNING id",
+      club.id,
+      club.advance_at,
+    )
+  ) {
+    await moveOn(db, club);
+  }
+  return (await queryOne<ClubRow>(db, "SELECT * FROM clubs WHERE id = ?", club.id)) ?? club;
+}
+
+async function moveOn(db: D1Database, club: ClubRow): Promise<void> {
+  if (club.stage === "nominating") return await openVoting(db, club, 0);
+  const leaders = leadersOf(await tallyVotes(db, club.id));
+  if (leaders.length > 1) await beginRunoff(db, club, 0, leaders);
+  else await pickWinner(db, club, 0, leaders[0]);
 }
 
 // Voting -> nominating: the owner resets the vote (including a runoff) and
@@ -815,7 +924,8 @@ export async function backToNominations(db: D1Database, userId: number, clubId: 
   if (!isVoting(r.club)) return fail("Voting is not open");
   await clearAllVotes(db, clubId);
   await execute(db, "UPDATE club_nominations SET eliminated = 0 WHERE club_id = ? AND pick_id IS NULL", clubId);
-  await execute(db, "UPDATE clubs SET stage = 'nominating' WHERE id = ?", clubId);
+  // The owner reset to change the field, so a full slate shouldn't bounce straight back to voting.
+  await execute(db, "UPDATE clubs SET stage = 'nominating', advance_at = ? WHERE id = ?", HELD, clubId);
   await notifyMembers(
     db,
     r.club,
@@ -828,12 +938,14 @@ export async function backToNominations(db: D1Database, userId: number, clubId: 
 
 // Cheap change detection for the live club stream: the string shifts any
 // time something visible on the club page changes (club, stage, membership,
-// roles, nominations, vetoes, votes, picks). One query per check.
+// roles, nominations, vetoes, votes, picks, the countdown and its running
+// out). One query per check.
 export async function getClubVersion(db: D1Database, clubId: number): Promise<string> {
   const row = await queryOne<{ c: string }>(
     db,
     `SELECT
-       (SELECT COUNT(*) || '-' || COALESCE(MAX(stage), '') FROM clubs WHERE id = ?1) || '-' ||
+       (SELECT COUNT(*) || '-' || COALESCE(MAX(stage), '') || '-' || COALESCE(MAX(advance_at), '') || '-' ||
+          COALESCE(MAX(advance_at <= unixepoch()), '') FROM clubs WHERE id = ?1) || '-' ||
        (SELECT COUNT(*) || '-' || COALESCE(SUM(role = 'owner'), 0) || '-' || COALESCE(SUM(status = 'accepted'), 0)
           FROM club_members WHERE club_id = ?1) || '-' ||
        (SELECT COUNT(*) || '-' || COUNT(vetoed_by) || '-' || COALESCE(MAX(created_at), 0)

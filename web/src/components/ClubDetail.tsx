@@ -41,6 +41,18 @@ function BackToClubs() {
   );
 }
 
+// Counts from when the server's figure arrived, so the viewer's clock doesn't matter.
+function Countdown({ seconds }: { seconds: number }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    const end = Date.now() + seconds * 1000;
+    setLeft(seconds);
+    const timer = setInterval(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 250);
+    return () => clearInterval(timer);
+  }, [seconds]);
+  return <>{left > 0 ? `in ${left}s` : "now"}</>;
+}
+
 export default function ClubDetail({ user, clubId }: { user: User; clubId: number }) {
   const [data, setData] = useState<ClubDetailData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -413,11 +425,30 @@ export default function ClubDetail({ user, clubId }: { user: User; clubId: numbe
         )}
 
         {runoff && (
-          <div className="club-runoff-banner">
+          <div className="club-banner">
             <IconClock size={18} />
             <span>
               <strong>Runoff</strong> — {inPlay.map((n) => `"${n.title}"`).join(" vs ")}. Vote again between these to
               break the tie.
+            </span>
+          </div>
+        )}
+
+        {data.advanceIn != null && (nominating || voting) && (
+          <div className="club-banner">
+            <IconClock size={18} />
+            <span>
+              {nominating ? (
+                <>
+                  <strong>Everyone has nominated</strong> — voting opens <Countdown seconds={data.advanceIn} />.
+                  Withdraw a nomination to hold it.
+                </>
+              ) : (
+                <>
+                  <strong>Everyone has voted</strong> — the {runoff ? "runoff" : "vote"} closes{" "}
+                  <Countdown seconds={data.advanceIn} />. Take a book off your ballot to hold it.
+                </>
+              )}
             </span>
           </div>
         )}

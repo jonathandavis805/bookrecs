@@ -2694,7 +2694,7 @@ button.shelf-tile:active:not(:disabled) {
   color: var(--text);
 }
 
-.club-runoff-banner {
+.club-banner {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2706,7 +2706,7 @@ button.shelf-tile:active:not(:disabled) {
   font-size: var(--font-md);
 }
 
-.club-runoff-banner svg {
+.club-banner svg {
   flex: none;
   color: var(--accent);
 }

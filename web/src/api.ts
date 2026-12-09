@@ -155,6 +155,7 @@ export interface ClubDetailData {
   myBallot: number[];
   votedCount: number;
   myVetoUsed: boolean;
+  advanceIn: number | null;
   currentPick: (ClubPick & { mine: MineStatus }) | null;
   pastPicks: ClubPick[];
 }
