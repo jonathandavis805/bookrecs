@@ -2,8 +2,8 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["functions/**/*.ts", "scripts/*.{ts,js}", "lint/*.ts", "src/mcp.ts"],
-      "project": ["src/**/*.ts", "functions/**/*.ts", "scripts/**/*.{ts,js}", "lint/*.ts"]
+      "entry": ["functions/**/*.ts", "workers/*/index.ts", "scripts/*.{ts,js}", "lint/*.ts", "src/mcp.ts"],
+      "project": ["src/**/*.ts", "functions/**/*.ts", "workers/**/*.ts", "scripts/**/*.{ts,js}", "lint/*.ts"]
     },
     "web": {
       "project": ["src/**/*.{ts,tsx}"]

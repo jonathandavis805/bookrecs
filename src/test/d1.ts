@@ -24,7 +24,10 @@ function asD1(sqlite: Database): D1Database {
   };
 
   const statement = (sql: string, params: Param[] = []) => ({
-    bind: (...next: Param[]) => statement(sql, next),
+    bind: (...next: Param[]) => {
+      if (next.length > 100) throw new Error("too many SQL variables (D1 allows 100)");
+      return statement(sql, next);
+    },
     all: async () => ({ results: sqlite.query(sql).all(...params), success: true, meta: {} }),
     first: async () => sqlite.query(sql).get(...params) ?? null,
     run: async () => runSync(sql, params),

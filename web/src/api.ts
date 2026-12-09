@@ -6,6 +6,8 @@ export interface User {
   bookLimit: number | null; // null = unlimited
   discoverable?: boolean;
   theme?: unknown; // validated by adoptAccountTheme
+  emailVerified: boolean;
+  digest: boolean;
 }
 
 // Mirrors MineStatus in src/core/lists.ts.

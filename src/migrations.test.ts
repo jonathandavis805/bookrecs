@@ -66,3 +66,20 @@ test("0017 keeps open nominations, and their votes as first choices", () => {
   sqlite.run("DELETE FROM club_nominations");
   expect(sqlite.query("SELECT * FROM club_votes").all()).toEqual([]);
 });
+
+test("0018 confirms existing users with daily summaries off", () => {
+  const sqlite = new Database(":memory:");
+  migrate(sqlite, undefined, "0018_email.sql");
+  sqlite.run("INSERT INTO users (id, username, email, password_hash) VALUES (1, 'a', 'a@test.dev', 'x')");
+
+  migrate(sqlite, "0018_email.sql");
+
+  const user = sqlite.query("SELECT email_verified_at, digest, unsubscribe_token FROM users").get() as {
+    email_verified_at: number | null;
+    digest: number;
+    unsubscribe_token: string | null;
+  };
+  expect(user.email_verified_at).not.toBeNull();
+  expect(user.digest).toBe(0);
+  expect(user.unsubscribe_token).toHaveLength(32);
+});

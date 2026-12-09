@@ -1,0 +1,18 @@
+name = "bookrecs-digest"
+main = "index.ts"
+compatibility_date = "2025-01-01"
+
+# 14:00 UTC: early morning in the US, afternoon in Europe.
+[triggers]
+crons = ["0 14 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bookrecs-db"
+database_id = "8432ff9d-627a-4a46-a5c3-2bbffba2f6a8"
+
+# Links in the email. Locally: wrangler dev -c workers/digest/wrangler.toml --test-scheduled --var SITE_URL:http://localhost:8788
+[vars]
+SITE_URL = "https://bookrecs.dev"
+
+# Set the API key once with: wrangler secret put RESEND_API_KEY -c workers/digest/wrangler.toml

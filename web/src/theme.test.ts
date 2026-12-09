@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { contrast, onAccent, type Palette, PRESETS, randomTheme } from "./theme";
+import { contrast, onAccent, type Palette, PRESETS } from "./palette";
+import { randomTheme } from "./theme";
 
 function expectReadable(c: Palette) {
   expect(contrast(c.text, c.card)).toBeGreaterThanOrEqual(4.5);

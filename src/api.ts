@@ -1,5 +1,6 @@
 import * as auth from "./auth";
 import * as core from "./core";
+import * as email from "./email";
 import { searchVolumes } from "./googlebooks";
 import { isLatin, normalizeTitle, searchBooks } from "./ol";
 import * as ratelimit from "./ratelimit";
@@ -68,6 +69,8 @@ function publicUser(u: core.User) {
     bookLimit: u.book_limit === 0 ? null : u.book_limit,
     discoverable: !!u.discoverable,
     theme: u.theme ? JSON.parse(u.theme) : null,
+    emailVerified: !!u.email_verified_at,
+    digest: !!u.digest,
   };
 }
 
@@ -80,6 +83,21 @@ const validUsername = (u: unknown): u is string => typeof u === "string" && /^[a
 const validEmail = (e: unknown): e is string => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const validPassword = (p: unknown): p is string => typeof p === "string" && p.length >= 8;
 
+async function sendVerificationEmail(db: D1Database, user: core.User, req: Request): Promise<core.Result> {
+  const r = await core.createVerificationToken(db, user.id);
+  if (!r.ok) return r;
+  const url = `${new URL(req.url).origin}/api/verify-email?token=${r.token}`;
+  await email.sendEmail({ to: user.email, ...email.verifyEmail(user, url), idempotencyKey: `verify-email/${r.token}` });
+  return r;
+}
+
+function htmlPage(title: string, body: string): Response {
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;max-width:420px;margin:15vh auto;padding:0 20px;line-height:1.5"><h1 style="font-size:20px">${title}</h1>${body}</body></html>`,
+    { headers: { "content-type": "text/html; charset=utf-8" } },
+  );
+}
+
 async function handleSignup(db: D1Database, req: Request): Promise<Response> {
   const { username, email, password } = await readBody(req);
   if (!validUsername(username))
@@ -91,6 +109,8 @@ async function handleSignup(db: D1Database, req: Request): Promise<Response> {
 
   const user = await core.createUser(db, username, email, await auth.hashPassword(password));
   await core.notifyAdminsOfSignup(db, user);
+  // A failed send shouldn't fail the signup; the user can resend from their account.
+  await sendVerificationEmail(db, user, req).catch((err) => console.error("Verification email failed:", err));
   return await startSession(db, user, req);
 }
 
@@ -241,6 +261,30 @@ export async function handleApi(db: D1Database, req: Request): Promise<Response>
     return json({ ok: true });
   }
 
+  if (path === "/api/verify-email" && method === "GET") {
+    await core.verifyEmail(db, url.searchParams.get("token") ?? "");
+    // The account page shows whether it worked and offers a new link if not.
+    return new Response(null, { status: 302, headers: { location: "/#/account" } });
+  }
+  if (path === "/api/unsubscribe") {
+    const token = url.searchParams.get("token") ?? "";
+    // GET only asks, so link scanners that prefetch it don't unsubscribe anyone; mail clients' one-click sends POST.
+    if (method === "GET") {
+      return htmlPage(
+        "Unsubscribe from daily summaries?",
+        `<form method="post"><button type="submit" style="font:inherit;padding:8px 16px">Unsubscribe</button></form>`,
+      );
+    }
+    if (method === "POST") {
+      if (!(await core.unsubscribeDigest(db, token)))
+        return htmlPage("Link not recognised", "<p>Turn off daily summaries from your BookRecs account instead.</p>");
+      return htmlPage(
+        "Unsubscribed",
+        "<p>You won't get daily summaries anymore. Turn them back on any time from your BookRecs account.</p>",
+      );
+    }
+  }
+
   const user = await authenticate(db, req);
   if (path === "/api/me" && method === "GET") return json({ user: user && publicUser(user) });
   if (!user) return json({ error: "Unauthorized" }, 401);
@@ -264,6 +308,21 @@ export async function handleApi(db: D1Database, req: Request): Promise<Response>
     const { discoverable } = await readBody(req);
     await core.setDiscoverable(db, user.id, !!discoverable);
     return json({ ok: true, discoverable: !!discoverable });
+  }
+  if (path === "/api/me/verify-email" && method === "POST") {
+    if (user.email_verified_at) return json({ ok: true });
+    try {
+      const r = await sendVerificationEmail(db, user, req);
+      return r.ok ? json({ ok: true }) : failure(r);
+    } catch (err) {
+      console.error("Verification email failed:", err);
+      return json({ error: "Couldn't send the email. Try again later." }, 502);
+    }
+  }
+  if (path === "/api/me/digest" && method === "POST") {
+    const { enabled } = await readBody(req);
+    await core.setDigest(db, user.id, !!enabled);
+    return json({ ok: true, digest: !!enabled });
   }
   if (path === "/api/me/theme" && method === "POST") {
     const { theme } = await readBody(req);

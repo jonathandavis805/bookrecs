@@ -108,10 +108,11 @@ export async function getNotifications(
 export async function markInformationalNotificationsRead(db: D1Database, userId: number): Promise<void> {
   const ids = (await getNotificationRows(db, userId)).filter((n) => !n.read && !isActionable(n)).map((n) => n.id);
   if (ids.length === 0) return;
+  // One JSON parameter instead of one per id: D1 rejects statements with more than 100 bound variables.
   await execute(
     db,
-    `UPDATE notifications SET read = 1 WHERE user_id = ? AND id IN (${ids.map(() => "?").join(",")})`,
+    "UPDATE notifications SET read = 1 WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))",
     userId,
-    ...ids,
+    JSON.stringify(ids),
   );
 }

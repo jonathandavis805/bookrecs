@@ -1,17 +1,14 @@
 import { useState } from "react";
 import {
-  applyTheme,
   FONTS,
-  loadTheme,
   PALETTE_KEYS,
   PALETTE_LABELS,
   type PaletteKey,
   PRESETS,
   paletteOf,
-  randomTheme,
-  saveTheme,
   type ThemeSetting,
-} from "../theme";
+} from "../palette";
+import { applyTheme, loadTheme, randomTheme, saveTheme } from "../theme";
 import { IconShuffle } from "./ui/icons";
 
 function ThemeOption({

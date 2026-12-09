@@ -11,6 +11,7 @@ interface AccountProps {
 
 export default function Account({ user, onChangePassword }: AccountProps) {
   const [discoverable, setDiscoverable] = useState(Boolean(user.discoverable ?? true));
+  const [digest, setDigest] = useState(user.digest);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [token, setToken] = useState("");
@@ -33,6 +34,28 @@ export default function Account({ user, onChangePassword }: AccountProps) {
       setInfo(next ? "Others can now find you in friend search." : "You are now hidden from friend search.");
     } catch (e) {
       setDiscoverable(!next);
+      setError(errorMessage(e));
+    }
+  }
+
+  async function toggleDigest() {
+    const next = !digest;
+    setDigest(next);
+    try {
+      await api("/api/me/digest", { method: "POST", body: JSON.stringify({ enabled: next }) });
+      setInfo(next ? "Daily summaries are on." : "Daily summaries are off.");
+    } catch (e) {
+      setDigest(!next);
+      setError(errorMessage(e));
+    }
+  }
+
+  async function resendVerification() {
+    setError("");
+    try {
+      await api("/api/me/verify-email", { method: "POST" });
+      setInfo(`Sent a new confirmation link to ${user.email}.`);
+    } catch (e) {
       setError(errorMessage(e));
     }
   }
@@ -63,7 +86,35 @@ export default function Account({ user, onChangePassword }: AccountProps) {
           </div>
           <div className="detail-row">
             <span className="detail-label">Email</span>
-            <span className="detail-value">{user.email}</span>
+            <div className="detail-value toggle-row">
+              <span>{user.email}</span>
+              {!user.emailVerified && (
+                <>
+                  <span className="muted">Not confirmed</span>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={!!busy("verify")}
+                    onClick={() => run("verify", resendVerification)}
+                  >
+                    Resend link
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="detail-row">
+            <span className="detail-label">Daily summary</span>
+            {user.emailVerified ? (
+              <div className="detail-value toggle-row">
+                <Switch checked={digest} onChange={toggleDigest} label="Daily summary" />
+                <span className="muted">
+                  {digest ? "On — one email a day when you have unread notifications" : "Off"}
+                </span>
+              </div>
+            ) : (
+              <span className="detail-value muted">Confirm your email to get one</span>
+            )}
           </div>
           <div className="detail-row">
             <span className="detail-label">Private mode</span>
