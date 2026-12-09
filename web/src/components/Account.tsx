@@ -108,9 +108,6 @@ export default function Account({ user, onChangePassword }: AccountProps) {
             {user.emailVerified ? (
               <div className="detail-value toggle-row">
                 <Switch checked={digest} onChange={toggleDigest} label="Daily summary" />
-                <span className="muted">
-                  {digest ? "On — one email a day when you have unread notifications" : "Off"}
-                </span>
               </div>
             ) : (
               <span className="detail-value muted">Confirm your email to get one</span>
@@ -120,7 +117,6 @@ export default function Account({ user, onChangePassword }: AccountProps) {
             <span className="detail-label">Private mode</span>
             <div className="detail-value toggle-row">
               <Switch checked={!discoverable} onChange={toggleDiscoverable} label="Private mode" />
-              <span className="muted">{discoverable ? "Off — others can find you" : "On — hidden from discovery"}</span>
             </div>
           </div>
           <div className="detail-row">
