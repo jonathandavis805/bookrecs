@@ -2,8 +2,9 @@ import { DEFAULT_THEME, FONTS, isDark, onAccent, paletteOf, parseTheme } from ".
 import type { NotificationItem } from "./core/notification-groups";
 
 const FROM = "BookRecs <notifications@mail.bookrecs.dev>";
+// Hosted PNGs because Gmail and Outlook don't render SVG.
+const ICONS = "https://bookrecs.dev/email";
 const LINKS = {
-  coffee: "https://buymeacoffee.com/jonathandac",
   x: "https://x.com/JonathanDa46256",
   linkedin: "https://www.linkedin.com/in/davis-jonathan/",
 };
@@ -69,8 +70,10 @@ function button(t: Theme, href: string, label: string): string {
 
 function layout(t: Theme, opts: { preheader: string; body: string; footer?: string }): string {
   const { c, font } = t;
-  const link = (href: string, label: string) =>
-    `<a href="${href}" style="color:${c.text};text-decoration:underline">${label}</a>`;
+  // A light glyph on dark themes and a dark one on light themes; both are translucent so they pick up the background's tint.
+  const variant = isDark(c) ? "light" : "dark";
+  const icon = (href: string, name: string, label: string) =>
+    `<a href="${href}" style="text-decoration:none"><img src="${ICONS}/${name}-${variant}.png" width="20" height="20" alt="${label}" style="display:inline-block;border:0;vertical-align:middle"></a>`;
   // Declaring only the theme's own scheme keeps clients that honour it from recoloring the email.
   const scheme = isDark(c) ? "dark" : "light";
   return `<!doctype html>
@@ -91,8 +94,7 @@ function layout(t: Theme, opts: { preheader: string; body: string; footer?: stri
 ${opts.body}
 </td></tr>
 <tr><td style="padding:20px 4px 0;font-family:${font};font-size:13px;line-height:1.6;color:${c.muted}">
-<p style="margin:0 0 8px">BookRecs is free, with no subscriptions or ads. If it's earned a spot in your reading life, you can ${link(LINKS.coffee, "buy me a coffee")}.</p>
-<p style="margin:0 0 8px">Follow along on ${link(LINKS.x, "X")} and ${link(LINKS.linkedin, "LinkedIn")}.</p>
+<p style="margin:0 0 12px">${icon(LINKS.x, "x", "X")}&nbsp;&nbsp;&nbsp;&nbsp;${icon(LINKS.linkedin, "linkedin", "LinkedIn")}</p>
 ${opts.footer ?? ""}
 </td></tr>
 </table>
@@ -102,9 +104,7 @@ ${opts.footer ?? ""}
 </html>`;
 }
 
-const TEXT_FOOTER = `BookRecs is free, with no subscriptions or ads. If it's earned a spot in your reading life, you can buy me a coffee: ${LINKS.coffee}
-X: ${LINKS.x}
-LinkedIn: ${LINKS.linkedin}`;
+const TEXT_FOOTER = `Follow along on X (${LINKS.x}) and LinkedIn (${LINKS.linkedin}).`;
 
 export function verifyEmail(user: { username: string; theme: string | null }, url: string) {
   const t = themeOf(user.theme);
