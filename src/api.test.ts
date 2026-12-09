@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { handleApi } from "./api";
 import * as core from "./core";
+import { execute, queryOne } from "./db";
 import { setGoogleBooksKey } from "./googlebooks";
 import { createTestDb } from "./test/d1";
 
@@ -617,6 +618,61 @@ describe("notifications", () => {
     const alice = await signup("alice");
     for (let i = 0; i < 150; i++) await core.createNotification(db, alice.id, "friend_accepted", `user${i} accepted`);
     expect((await alice.post("/api/notifications/seen")).data.unreadCount).toBe(0);
+  });
+});
+
+describe("email", () => {
+  const tokenFor = async (userId: number) =>
+    (await queryOne<{ token: string }>(db, "SELECT token FROM email_verifications WHERE user_id = ?", userId))?.token;
+
+  test("signup sends a confirmation link that verifies the email once", async () => {
+    const alice = await signup("alice");
+    expect((await alice.get("/api/me")).data.user).toMatchObject({ emailVerified: false, digest: true });
+    expect((await alice.post("/api/me/verify-email")).status).toBe(400);
+
+    const res = await handleApi(db, new Request(`http://test/api/verify-email?token=${await tokenFor(alice.id)}`));
+    expect(res.status).toBe(302);
+    expect((await alice.get("/api/me")).data.user.emailVerified).toBe(true);
+    expect(await tokenFor(alice.id)).toBeUndefined();
+  });
+
+  test("unsubscribe only acts on POST", async () => {
+    const alice = await signup("alice");
+    const row = await queryOne<{ unsubscribe_token: string }>(
+      db,
+      "SELECT unsubscribe_token FROM users WHERE id = ?",
+      alice.id,
+    );
+    const url = `http://test/api/unsubscribe?token=${row?.unsubscribe_token}`;
+
+    await handleApi(db, new Request(url));
+    expect((await alice.get("/api/me")).data.user.digest).toBe(true);
+    await handleApi(db, new Request(url, { method: "POST" }));
+    expect((await alice.get("/api/me")).data.user.digest).toBe(false);
+
+    await alice.post("/api/me/digest", { enabled: true });
+    expect((await alice.get("/api/me")).data.user.digest).toBe(true);
+  });
+
+  test("digests go to confirmed, opted-in users with something new since the last one", async () => {
+    const alice = await signup("alice");
+    const bob = await signup("bob");
+    await execute(db, "UPDATE users SET email_verified_at = 1");
+    await bob.post("/api/friends/requests", { usernameOrEmail: "alice" });
+    const recipients = async () => (await core.digestRecipients(db)).map((r) => r.username);
+
+    expect(await recipients()).toEqual(["alice"]);
+    expect(await core.unreadNotifications(db, alice.id)).toHaveLength(1);
+
+    await execute(db, "UPDATE notifications SET created_at = created_at - 60");
+    await execute(db, "UPDATE users SET last_digest_at = unixepoch() - 30");
+    expect(await recipients()).toEqual([]);
+
+    await core.createNotification(db, alice.id, "friend_accepted", "x accepted");
+    expect(await recipients()).toEqual(["alice"]);
+
+    await alice.post("/api/me/digest", { enabled: false });
+    expect(await recipients()).toEqual([]);
   });
 });
 

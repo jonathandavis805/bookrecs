@@ -10,9 +10,12 @@ export interface User {
   rejected_at: number | null;
   discoverable: number;
   theme: string | null;
+  email_verified_at: number | null;
+  digest: number;
 }
 
-const USER_COLUMNS = "id, username, email, is_admin, status, book_limit, rejected_at, discoverable, theme";
+const USER_COLUMNS =
+  "id, username, email, is_admin, status, book_limit, rejected_at, discoverable, theme, email_verified_at, digest";
 
 export async function getUserById(db: D1Database, id: number): Promise<User | null> {
   return await queryOne<User>(db, `SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, id);
@@ -34,7 +37,8 @@ export async function findUser(db: D1Database, identifier: string): Promise<(Use
 export async function createUser(db: D1Database, username: string, email: string, passwordHash: string): Promise<User> {
   const row = await queryOne<User>(
     db,
-    `INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?) RETURNING ${USER_COLUMNS}`,
+    `INSERT INTO users (username, email, password_hash, unsubscribe_token)
+     VALUES (?, ?, ?, lower(hex(randomblob(16)))) RETURNING ${USER_COLUMNS}`,
     username,
     email,
     passwordHash,

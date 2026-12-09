@@ -150,7 +150,11 @@ function Main({
   const headerRef = useRef<HTMLElement>(null);
   useStackWhenWrapped(headerRef);
   const [showSettings, setShowSettings] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
+  // #/notifications is the daily summary email's link; it opens the panel once, then leaves the URL.
+  const [showNotifications, setShowNotifications] = useState(() => window.location.hash === "#/notifications");
+  useEffect(() => {
+    if (window.location.hash === "#/notifications") history.replaceState(history.state, "", "#/books");
+  }, []);
   const [unreadCount, setUnreadCount] = useState(0);
   // Bumped whenever friend requests or club invites change so the Friends
   // page, Clubs page, notifications panel, and unread badge all stay in sync

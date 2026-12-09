@@ -1,6 +1,7 @@
 export * from "./books";
 export * from "./categories";
 export * from "./clubs";
+export * from "./email";
 export * from "./friends";
 export * from "./lists";
 export * from "./notifications";
